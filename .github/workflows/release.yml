@@ -46,14 +46,20 @@ jobs:
               echo "Release $TAG is already published. Bump the version in package.json (npm version patch) and push again." >&2
               exit 1
             fi
-            echo "Replacing unpublished tag and draft release $TAG from an earlier failed run."
-            gh release delete "$TAG" --yes 2>/dev/null || true
+            echo "Replacing unpublished tag and draft releases for $TAG from an earlier run."
             git push origin ":refs/tags/$TAG"
           fi
+          # Remove leftover drafts for this tag (published releases were rejected above).
+          for ID in $(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do
+            gh api -X DELETE "repos/${{ github.repository }}/releases/$ID"
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "$TAG"
           git push origin "$TAG"
+          # One shared draft release up front, so the three parallel build jobs upload into it
+          # instead of each creating its own.
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
