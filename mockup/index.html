@@ -122,9 +122,19 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
   <section class="insp">
     <h2>Watermarks</h2>
     <ul class="wmlist" id="wmlist" role="listbox" aria-label="Watermarks"></ul>
-    <div class="row" style="padding-top:8px"><button type="button" id="add">Add watermark</button></div>
+    <div class="row" style="padding-top:8px"><button type="button" id="add">Add image</button><button type="button" id="addText">Add text</button></div>
     <div class="ctl" id="ctl">
-      <div class="file"><span id="wfile">studio-logo.png</span><button type="button">Browse</button></div>
+      <div class="field" style="grid-template-columns:76px 1fr"><label for="style">Style</label><select id="style"><option value="">Custom</option><option value="corner">Signature (corner)</option><option value="center">Proof (center)</option><option value="tile">Proof (tiled)</option></select></div>
+      <div class="note" id="tip" role="status"></div>
+      <div class="file" id="imgBlock"><span id="wfile">studio-logo.png</span><button type="button">Browse</button></div>
+      <div id="textBlock" style="display:none;gap:8px;grid-template-columns:1fr 1fr">
+        <div style="grid-column:1/3"><label for="ttext" class="note">Text</label><input type="text" id="ttext" style="width:100%" value=""></div>
+        <div><label for="tfont" class="note">Font</label><select id="tfont" style="width:100%"><option>Georgia</option><option>Helvetica</option><option>Courier New</option><option>Impact</option><option>Brush Script MT</option></select></div>
+        <div><label for="tcolor" class="note">Color</label><input id="tcolor" type="color" value="#ffffff" style="width:100%;height:28px"></div>
+        <label class="pill"><input type="checkbox" id="tbold"> Bold</label><label class="pill"><input type="checkbox" id="titalic"> Italic</label>
+        <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tshadow"> Soft shadow for legibility</label>
+        <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tauto"> Auto contrast: white or black per photo</label>
+      </div>
       <div class="posrow"><div>
         <div class="note" style="margin-bottom:4px">Position</div>
         <div class="grid9" id="grid9"></div></div>
@@ -135,7 +145,7 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
       <div class="field"><label for="scale">Scale</label><input id="scale" type="range" min="2" max="80" value="22"><output id="o-scale"></output></div>
       <div class="field"><label for="rot">Rotation</label><input id="rot" type="range" min="-180" max="180" value="0"><output id="o-rot"></output></div>
       <div class="field"><label for="op">Opacity</label><input id="op" type="range" min="0" max="100" value="75"><output id="o-op"></output></div>
-      <div class="field"><label for="recolor">Recolor</label><span class="pill"><input id="recolorOn" type="checkbox" aria-label="Enable recolor"><input id="recolor" type="color" value="#ffffff" aria-label="Recolor color"></span><span></span></div>
+      <div class="field" id="recolorRow"><label for="recolor">Recolor</label><span class="pill"><input id="recolorOn" type="checkbox" aria-label="Enable recolor"><input id="recolor" type="color" value="#ffffff" aria-label="Recolor color"></span><span></span></div>
       <div class="field"><label for="tileOn">Tile</label><span class="pill"><input id="tileOn" type="checkbox"> <span class="note">repeat across photo</span></span><span></span></div>
       <div class="field"><label for="gap">Tile gap</label><input id="gap" type="range" min="0" max="40" value="12"><output id="o-gap"></output></div>
     </div>
@@ -156,8 +166,8 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
 (function(){
   var photos=[["IMG_4021.jpg","6000x4000","#4f7fb0"],["IMG_4022.jpg","6000x4000","#b07f4f"],["IMG_4023.heic","4032x3024","#6a9a6a"],["DSC_0188.png","5472x3648","#9a6a9a"],["wedding_017.tif","7360x4912","#7a8794"],["banner.webp","3840x2160","#c0824a"]];
   var wms=[
-   {name:"studio-logo.png",kind:"logo",on:true,pos:8,margin:3,ox:0,oy:0,scale:22,rot:0,op:75,rc:false,color:"#ffffff",tile:false,gap:12},
-   {name:"copyright-text.png",kind:"text",on:true,pos:6,margin:2,ox:0,oy:0,scale:30,rot:0,op:60,rc:false,color:"#ffffff",tile:false,gap:12}];
+   {name:"studio-logo.png",kind:"image",on:true,pos:8,margin:3,ox:0,oy:0,scale:16,rot:0,op:60,rc:false,color:"#ffffff",tile:false,gap:12},
+   {name:"Text: \u00a9 2026 Jordan Lee",kind:"text",text:"\u00a9 2026 Jordan Lee Photography",font:"Georgia",bold:false,italic:false,tcolor:"#ffffff",shadow:true,auto:false,on:true,pos:6,margin:3,ox:0,oy:0,scale:28,rot:0,op:55,rc:false,color:"#ffffff",tile:false,gap:12}];
   var sel=0,cur=0;
   var $=function(id){return document.getElementById(id)};
   var ids=["margin","ox","oy","scale","rot","op","gap"], units={margin:"%",ox:"%",oy:"%",scale:"%",rot:"°",op:"%",gap:"%"};
@@ -167,7 +177,7 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
     $("imgs").innerHTML=photos.map(function(p,i){return '<li role="option" tabindex="0" aria-selected="'+(i==cur)+'" data-i="'+i+'"><span class="thumb" style="background:linear-gradient(135deg,'+p[2]+',#222)"></span><span>'+p[0]+'<small>'+p[1]+'</small></span></li>'}).join("");
   }
   function renderList(){
-    $("wmlist").innerHTML=wms.map(function(w,i){return '<li role="option" tabindex="0" aria-selected="'+(i==sel)+'" data-i="'+i+'"><span class="grip" aria-hidden="true">⋮⋮</span><input type="checkbox" data-on="'+i+'" '+(w.on?"checked":"")+' aria-label="Show '+w.name+'"><span class="nm">'+(i+1)+'. '+w.name+'</span><button type="button" data-del="'+i+'" aria-label="Remove '+w.name+'">×</button></li>'}).join("");
+    $("wmlist").innerHTML=wms.map(function(w,i){return '<li role="option" tabindex="0" aria-selected="'+(i==sel)+'" data-i="'+i+'"><span class="grip" aria-hidden="true">⋮⋮</span><input type="checkbox" data-on="'+i+'" '+(w.on?"checked":"")+' aria-label="Show '+w.name+'"><span class="nm">'+(i+1)+'. '+(w.kind=="text"?"Aa ":"")+w.name+'</span><button type="button" data-del="'+i+'" aria-label="Remove '+w.name+'">×</button></li>'}).join("");
   }
   function renderGrid(){
     var h="";for(var i=0;i<9;i++)h+='<button type="button" class="cell" data-p="'+i+'" aria-pressed="'+(wms[sel].pos==i)+'" aria-label="Position '+(i+1)+'"></button>';
@@ -177,20 +187,25 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
     var w=wms[sel];
     if(!w){return}
     ids.forEach(function(k){var key={op:"op"}[k]||k;$(k).value=w[key];$("o-"+k).textContent=w[key]+units[k]});
+    var tx=w.kind=="text";
+    $("imgBlock").style.display=tx?"none":"flex";$("textBlock").style.display=tx?"grid":"none";$("recolorRow").style.display=tx?"none":"grid";
+    $("ttext").value=w.text||"";$("tfont").value=w.font||"Georgia";$("tcolor").value=w.tcolor||"#ffffff";$("tbold").checked=!!w.bold;$("titalic").checked=!!w.italic;$("tshadow").checked=!!w.shadow;$("tauto").checked=!!w.auto;
+    $("style").value="";tips();
     $("recolorOn").checked=w.rc;$("recolor").value=w.color;$("tileOn").checked=w.tile;$("wfile").textContent=w.name;
     renderGrid();
   }
   function wmHTML(w){
     var c=w.rc?w.color:"#fff";
     var icon='<svg viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M7 15l3-6 2 4 2-3 3 5"/></svg>';
-    return w.kind=="logo"?icon+'<b style="color:'+c+'">STUDIO NORTH</b>':'<b style="color:'+c+'">© 2026 Jordan Lee Photography</b>';
+    if(w.kind=="text"){var esc=(w.text||"").replace(/</g,"&lt;");var tc=w.auto?(AUTO[cur]||"#fff"):w.tcolor;return '<span style="color:'+tc+';font-family:\''+w.font+'\',serif;font-weight:'+(w.bold?700:400)+';font-style:'+(w.italic?"italic":"normal")+';'+(w.shadow?"text-shadow:0 .06em .15em rgba(0,0,0,.55);":"")+'">'+esc+'</span>'}
+    return icon+'<b style="color:'+c+'">STUDIO NORTH</b>';
   }
   function draw(){
     var L=$("layer");L.innerHTML="";
     wms.forEach(function(w){
       if(!w.on)return;
       
-      var style="font-size:"+(w.scale/(w.kind=="logo"?10:19)).toFixed(3)+"cqw;opacity:"+(w.op/100)+";";
+      var style="font-size:"+(w.kind=="text"?w.scale/Math.max(4,(w.text||"").length*0.56):w.scale/10).toFixed(3)+"cqw;opacity:"+(w.op/100)+";";
       if(w.tile){
         var t=document.createElement("div");t.className="tiles";t.style.transform="rotate("+w.rot+"deg)";
         var n=60,s="";for(var i=0;i<n;i++)s+='<div class="wm" style="position:static;'+style+'margin:'+(w.gap/2)+'cqw">'+wmHTML(w)+'</div>';
@@ -205,6 +220,19 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
       L.appendChild(d);
     });
   }
+  /* best-practice presets and guidance */
+  var AUTO=["#fff","#111","#fff","#111","#fff","#111"]; /* mock: per-photo luminance pick */
+  var STYLES={corner:{pos:8,margin:3,ox:0,oy:0,scale:16,rot:0,op:60,tile:false},center:{pos:4,margin:0,ox:0,oy:0,scale:45,rot:-30,op:30,tile:false},tile:{pos:4,margin:0,ox:0,oy:0,scale:14,rot:-30,op:18,tile:true,gap:14}};
+  function tips(){
+    var w=wms[sel],t=[];if(!w){$("tip").textContent="";return}
+    if(w.tile&&w.op>30)t.push("Tiled marks read best at 15 to 25% opacity.");
+    else if(!w.tile&&w.pos==4&&w.op>45)t.push("Centered marks cover the subject. Try 25 to 40% opacity.");
+    else if(!w.tile&&w.pos!=4&&w.op<35)t.push("Corner marks under 35% opacity are easy to crop or clone out.");
+    else if(!w.tile&&w.pos!=4&&w.op>80)t.push("Above 80% opacity pulls attention from the photo.");
+    if(!w.tile&&w.pos!=4&&w.margin<2)t.push("Keep at least 2% margin so prints and crops do not clip it.");
+    if(!w.tile&&w.pos!=4&&w.scale>(w.kind=="text"?40:25))t.push("Corner marks usually work at "+(w.kind=="text"?"20 to 35":"10 to 20")+"% of width.");
+    $("tip").textContent=t.length?t.join(" "):"Looks balanced. White with a soft shadow suits most photos.";
+  }
   function all(){renderImgs();renderList();loadCtl();draw()}
 
   document.addEventListener("click",function(e){
@@ -213,13 +241,17 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
     if(t.dataset.del!=null){wms.splice(+t.dataset.del,1);sel=Math.max(0,Math.min(sel,wms.length-1));all();return}
     if(t.dataset.on!=null){wms[+t.dataset.on].on=t.checked;draw();return}
     var wl=t.closest&&t.closest("#wmlist li");if(wl){sel=+wl.dataset.i;renderList();loadCtl();return}
-    if(t.dataset.p!=null){wms[sel].pos=+t.dataset.p;renderGrid();draw()}
+    if(t.dataset.p!=null){wms[sel].pos=+t.dataset.p;renderGrid();tips();draw()}
   });
-  ids.forEach(function(k){$(k).addEventListener("input",function(){wms[sel][k]=+this.value;$("o-"+k).textContent=this.value+units[k];draw()})});
+  ids.forEach(function(k){$(k).addEventListener("input",function(){wms[sel][k]=+this.value;$("o-"+k).textContent=this.value+units[k];$("style").value="";tips();draw()})});
   $("recolorOn").onchange=function(){wms[sel].rc=this.checked;draw()};
   $("recolor").oninput=function(){wms[sel].color=this.value;wms[sel].rc=true;$("recolorOn").checked=true;draw()};
+  [["ttext","text","value"],["tfont","font","value"],["tcolor","tcolor","value"],["tbold","bold","checked"],["titalic","italic","checked"],["tshadow","shadow","checked"],["tauto","auto","checked"]].forEach(function(a){
+    $(a[0]).addEventListener("input",function(){var w=wms[sel];w[a[1]]=this[a[2]];if(a[1]=="text"){w.name="Text: "+(this.value.slice(0,22)||"(empty)");renderList()}draw()})});
+  $("style").onchange=function(){var st=STYLES[this.value];if(!st)return;Object.assign(wms[sel],st);var v=this.value;loadCtl();$("style").value=v;draw()};
   $("tileOn").onchange=function(){wms[sel].tile=this.checked;draw()};
-  $("add").onclick=function(){wms.push({name:"watermark-"+(wms.length+1)+".png",kind:"logo",on:true,pos:4,margin:3,ox:0,oy:0,scale:22,rot:0,op:50,rc:false,color:"#ffffff",tile:false,gap:12});sel=wms.length-1;all()};
+  $("addText").onclick=function(){wms.push({name:"Text: New text",kind:"text",text:"New text",font:"Helvetica",bold:true,italic:false,tcolor:"#ffffff",shadow:true,auto:false,on:true,pos:8,margin:3,ox:0,oy:0,scale:28,rot:0,op:60,rc:false,color:"#ffffff",tile:false,gap:12});sel=wms.length-1;all()};
+  $("add").onclick=function(){wms.push({name:"watermark-"+(wms.length+1)+".png",kind:"image",on:true,pos:4,margin:3,ox:0,oy:0,scale:22,rot:0,op:50,rc:false,color:"#ffffff",tile:false,gap:12});sel=wms.length-1;all()};
   $("theme").onclick=function(){var r=document.documentElement,d=r.dataset.theme=="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme:dark)").matches);r.dataset.theme=d?"light":"dark"};
   $("export").onclick=function(){
     var n=0,b=$("export");b.disabled=true;
