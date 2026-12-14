@@ -386,6 +386,12 @@
       const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter(Boolean);
       if (paths.length) addImages(await window.api.collect(paths));
     });
+    // Menu items press the matching button, so both behave the same.
+    window.api.onMenu((id) => {
+      const button = $(id);
+      if (button.disabled) { if (button.title) showErrors([button.title]); return; }
+      button.click();
+    });
     window.api.onUpdate((v) => { $('updateText').textContent = `Version ${v} is ready. Restart to update.`; $('updateBanner').hidden = false; });
     $('updateBtn').onclick = () => window.api.installUpdate();
   }

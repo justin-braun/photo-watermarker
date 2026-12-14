@@ -7,6 +7,7 @@ directories:
 files:
   - src/**/*
   - package.json
+  - build/icon.png
 asarUnpack:
   - "**/node_modules/sharp/**/*"
   - "**/node_modules/@img/**/*"

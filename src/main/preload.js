@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   startExport: (payload) => ipcRenderer.invoke('export:start', payload),
   cancelExport: () => ipcRenderer.invoke('export:cancel'),
   onProgress: (cb) => ipcRenderer.on('export:progress', (_e, p) => cb(p)),
+  onMenu: (cb) => ipcRenderer.on('menu:command', (_e, id) => cb(id)),
   listFonts: () => ipcRenderer.invoke('fonts:list'),
   getState: () => ipcRenderer.invoke('state:get'),
   setState: (patch) => ipcRenderer.invoke('state:set', patch),

@@ -27,7 +27,7 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
     await Menu.getApplicationMenu().getMenuItemById('about').click();
     return { title: BrowserWindow.getAllWindows()[0].getTitle(), about: text };
   });
-  if (!info.title.endsWith(version) || !info.about.includes(`Version ${version}`)) throw new Error('version: ' + JSON.stringify(info));
+  if (!info.title.endsWith(version) || !info.about.includes(`Version ${version}`) || !/MIT License/.test(info.about)) throw new Error('version: ' + JSON.stringify(info));
   // Help > Check for Updates exists, and from a non-installed build explains why it can't update
   const shown = await app.evaluate(async ({ Menu, dialog }) => {
     const item = Menu.getApplicationMenu().getMenuItemById('check-updates');
@@ -38,7 +38,19 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   });
   if (!/Check for Updates/.test(shown.label) || !/installed copies/.test(shown.text || '')) throw new Error('update menu item: ' + JSON.stringify(shown));
 
-  await win.evaluate(async (d) => window.__add(await window.api.collect([d])), photos);
+  // the menus have the standard names and no developer items, and File > Add Folder works
+  const menus = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((m) => ({
+    label: m.label.replace('&', ''), roles: m.submenu.items.map((i) => String(i.role || '').toLowerCase()),
+  })));
+  const menuNames = menus.map((m) => m.label).filter((n) => process.platform !== 'darwin' || n !== menus[0].label);
+  if (menuNames.join() !== 'File,Edit,View,Tools,Window,Help') throw new Error('menus: ' + menuNames);
+  const dev = menus.flatMap((m) => m.roles).filter((r) => /devtools|reload/.test(r));
+  if (dev.length) throw new Error('developer menu items: ' + dev);
+  await app.evaluate(({ Menu, dialog }, d) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
+    Menu.getApplicationMenu().getMenuItemById('addFolder').click();
+  }, photos);
+  await win.waitForFunction(() => document.querySelectorAll('#imgs li').length === 3);
   await win.waitForFunction(() => !document.getElementById('pwrap').hidden);
   // add an image watermark and a tiled text watermark through the app's own flow
   await win.evaluate((f) => window.__addMark('image', { file: f, opacity: 100 }), logo);

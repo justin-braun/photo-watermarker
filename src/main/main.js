@@ -1,8 +1,9 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell, nativeTheme, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const core = require('../core/render');
+const pkg = require('../../package.json');
 const { usableFonts } = require('../core/watermark');
 
 if (process.env.ELECTRON_USER_DATA) app.setPath('userData', process.env.ELECTRON_USER_DATA);
@@ -124,8 +125,23 @@ function say(title, message, type = 'info') {
 }
 
 /** Help > About. */
-function showAbout() {
-  return say('About Photo Watermarker', `Version ${app.getVersion()}\nElectron ${process.versions.electron}`);
+async function showAbout() {
+  const icon = nativeImage.createFromPath(path.join(__dirname, '../../build/icon.png'));
+  const r = await dialog.showMessageBox(win || undefined, {
+    type: 'info', title: 'About Photo Watermarker', message: 'Photo Watermarker',
+    ...(icon.isEmpty() ? {} : { icon: icon.resize({ width: 64, height: 64 }) }),
+    detail: [
+      `Version ${app.getVersion()}`,
+      '',
+      'Batch watermarks photos with image and text watermarks, then saves each one in its original format at matching quality. Your originals are never overwritten.',
+      '',
+      'Copyright \u00a9 2026 Justin Braun. Released under the MIT License.',
+      '',
+      `Built with Electron ${process.versions.electron} and sharp ${require('sharp').versions.sharp}`,
+    ].join('\n'),
+    buttons: ['OK', 'Project Website'], defaultId: 0, cancelId: 0, noLink: true,
+  });
+  if (r.response === 1) shell.openExternal(pkg.homepage);
 }
 
 /** Help > Check for Updates. Reports the result in a dialog. */
@@ -144,16 +160,53 @@ async function checkForUpdatesManually() {
 let installUpdate = () => {};
 ipcMain.handle('update:install', () => installUpdate());
 
-app.whenReady().then(() => {
+/** Menu items that do what a button in the window does; the renderer presses that button. */
+function command(id, label, accelerator) {
+  return { id, label, accelerator, click: () => { if (win && !win.isDestroyed()) win.webContents.send('menu:command', id); } };
+}
+
+function buildMenu() {
+  const mac = process.platform === 'darwin';
+  const line = { type: 'separator' };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-    { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+    ...(mac ? [{ role: 'appMenu' }] : []),
+    { label: '&File', submenu: [
+      command('addFiles', 'Add Files\u2026', 'CmdOrCtrl+O'),
+      command('addFolder', 'Add Folder\u2026', 'CmdOrCtrl+Shift+O'),
+      command('removeImg', 'Remove Selected Photo'),
+      command('clearImgs', 'Clear All Photos'),
+      line,
+      command('presetImport', 'Import Preset\u2026'),
+      command('presetSave', 'Save Preset', 'CmdOrCtrl+S'),
+      command('presetExport', 'Export Preset\u2026'),
+      line,
+      command('browseOut', 'Choose Output Folder\u2026'),
+      command('export', 'Export Photos', 'CmdOrCtrl+E'),
+      line,
+      mac ? { role: 'close' } : { role: 'quit', label: 'E&xit' },
+    ] },
+    { role: 'editMenu' },
+    { label: '&View', submenu: [
+      { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom', label: 'Actual Size' },
+      line,
+      command('theme', 'Toggle Light/Dark Theme'),
+      { role: 'togglefullscreen' },
+    ] },
+    { label: '&Tools', submenu: [
+      command('addImage', 'Add Image Watermark\u2026', 'CmdOrCtrl+I'),
+      command('addText', 'Add Text Watermark', 'CmdOrCtrl+T'),
+    ] },
+    { role: 'windowMenu' },
     { role: 'help', submenu: [
       { id: 'check-updates', label: 'Check for Updates\u2026', click: checkForUpdatesManually },
-      { type: 'separator' },
+      line,
       { id: 'about', label: 'About Photo Watermarker', click: showAbout },
     ] },
   ]));
+}
+
+app.whenReady().then(() => {
+  buildMenu();
   setupIpc();
   createWindow();
   setupUpdater();
