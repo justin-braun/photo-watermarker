@@ -1,6 +1,6 @@
 {
   "name": "photo-watermarker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Batch watermark photos with image and text watermarks at original quality",
   "main": "src/main/main.js",
   "author": {

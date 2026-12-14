@@ -28,9 +28,19 @@ async function loadBase(file, maxWidth) {
   return { data, width: info.width, height: info.height, channels: 4 };
 }
 
+// The preview re-renders continuously while a slider or watermark is dragged, so the decoded
+// photo is kept in memory instead of being read and resized again for every frame.
+let cached = null;
+async function previewBase(file, maxWidth) {
+  const { mtimeMs, size } = await fs.promises.stat(file);
+  const key = [file, mtimeMs, size, maxWidth].join('|');
+  if (!cached || cached.key !== key) cached = { key, base: await loadBase(file, maxWidth) };
+  return cached.base;
+}
+
 /** Returns a JPEG data URL of the photo with watermarks applied, for the live preview. */
 async function renderPreview(file, watermarks, overrides = null, maxWidth = 1400) {
-  const base = await loadBase(file, maxWidth);
+  const base = await previewBase(file, maxWidth);
   const out = {};
   const layers = await buildLayers(base, resolveForFile(watermarks, overrides, file), out);
   const buf = await sharp(base.data, { raw: { width: base.width, height: base.height, channels: 4 } })

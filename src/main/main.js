@@ -3,6 +3,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, shell, nativeTheme } = requir
 const fs = require('fs');
 const path = require('path');
 const core = require('../core/render');
+const { usableFonts } = require('../core/watermark');
 
 if (process.env.ELECTRON_USER_DATA) app.setPath('userData', process.env.ELECTRON_USER_DATA);
 let win;
@@ -14,18 +15,31 @@ const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 const IMAGE_FILTER = { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'heic', 'heif'] };
 
 function createWindow() {
+  const title = `Photo Watermarker ${app.getVersion()}`;
   win = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 980, minHeight: 640, title: 'Photo Watermarker',
+    width: 1360, height: 860, minWidth: 980, minHeight: 640, title,
     icon: path.join(__dirname, '../../build/icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181b' : '#f3f2ef',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.on('page-title-updated', (e) => e.preventDefault()); // keep the version in the title bar
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
 }
 
+let fontList = null; // installed font families the image engine can draw, built once
+
+function listFonts(sender) {
+  // Chromium only lists local fonts during a user gesture, hence executeJavaScript(..., true).
+  fontList = fontList || sender.executeJavaScript('window.queryLocalFonts().then((l) => l.map((f) => f.family))', true)
+    .then(usableFonts)
+    .catch(() => { fontList = null; return []; });
+  return fontList;
+}
+
 function setupIpc() {
+  ipcMain.handle('fonts:list', (e) => listFonts(e.sender));
   ipcMain.handle('pick:files', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [IMAGE_FILTER] });
     return r.canceled ? [] : core.collectImages(r.filePaths);
@@ -109,6 +123,11 @@ function say(title, message, type = 'info') {
   return dialog.showMessageBox(win || undefined, { type, title, message: title, detail: message, buttons: ['OK'] });
 }
 
+/** Help > About. */
+function showAbout() {
+  return say('About Photo Watermarker', `Version ${app.getVersion()}\nElectron ${process.versions.electron}`);
+}
+
 /** Help > Check for Updates. Reports the result in a dialog. */
 async function checkForUpdatesManually() {
   if (!updater) {
@@ -129,7 +148,11 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
-    { role: 'help', submenu: [{ id: 'check-updates', label: 'Check for Updates\u2026', click: checkForUpdatesManually }] },
+    { role: 'help', submenu: [
+      { id: 'check-updates', label: 'Check for Updates\u2026', click: checkForUpdatesManually },
+      { type: 'separator' },
+      { id: 'about', label: 'About Photo Watermarker', click: showAbout },
+    ] },
   ]));
   setupIpc();
   createWindow();

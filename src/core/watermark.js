@@ -26,6 +26,53 @@ function recolorRaw(data, color) {
   }
 }
 
+// Drawing the SVG text is by far the slowest step, and it does not depend on size, opacity,
+// rotation or position, so the drawn glyphs are kept for the live preview.
+const textCache = new Map(); // svg -> Promise of a trimmed raw RGBA bitmap
+const TEXT_CACHE_MAX = 20;
+
+function drawText(svg) {
+  let drawn = textCache.get(svg);
+  if (!drawn) {
+    drawn = oneAtATime(async () => {
+      const png = await sharp(Buffer.from(svg)).png().toBuffer();
+      return sharp(png).trim({ threshold: 1 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    });
+    drawn.catch(() => textCache.delete(svg));
+    textCache.set(svg, drawn);
+    if (textCache.size > TEXT_CACHE_MAX) textCache.delete(textCache.keys().next().value);
+  }
+  return drawn;
+}
+
+// Drawing two SVGs with text at the same moment can crash the image library (segmentation fault,
+// seen on Windows), so every such draw goes through this queue and runs one at a time.
+let textQueue = Promise.resolve();
+function oneAtATime(job) {
+  const result = textQueue.then(job);
+  textQueue = result.catch(() => {});
+  return result;
+}
+
+/** SVG font-family value for one installed font, quoted so names with digits or quotes work. */
+const fontFamily = (name) => escapeXml(`'${String(name).replace(/[\\']/g, '\\$&')}', sans-serif`);
+
+/**
+ * Keeps the families the image engine can really draw. It does not find every font the system
+ * lists (it silently substitutes another), so each one is drawn and compared with that fallback.
+ */
+async function usableFonts(families) {
+  const draw = (name) => oneAtATime(() => sharp(Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="60"><text x="4" y="44" font-family="${fontFamily(name)}" font-size="36">Sample Quilt 123</text></svg>`,
+  )).raw().toBuffer());
+  const fallback = await draw('no-such-font-fallback-probe');
+  const names = [...new Set(families)].sort((a, b) => a.localeCompare(b));
+  const keep = [];
+  // One after another, so a preview can take its turn between two fonts.
+  for (const name of names) if (!(await draw(name)).equals(fallback)) keep.push(name);
+  return keep;
+}
+
 /** Renders text to a tight transparent RGBA bitmap whose width is `targetW`. */
 async function renderText(w, targetW, color) {
   const size = 200;
@@ -33,23 +80,25 @@ async function renderText(w, targetW, color) {
   const width = Math.ceil(text.length * size * 0.95) + size * 2;
   const height = size * 3;
   const shadowColor = luminance(...hexToRgb(color)) > 0.5 ? '#000000' : '#ffffff';
-  const family = `${escapeXml(w.font).replace(/&quot;/g, '')}, sans-serif`;
+  const family = fontFamily(w.font);
   const shadow = w.shadow
     ? `<filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="${size * 0.03}"/><feOffset dx="0" dy="${size * 0.04}" result="b"/><feFlood flood-color="${shadowColor}" flood-opacity="0.55"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
     : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${shadow}<text x="${size}" y="${size * 1.9}" font-family="${family}" font-size="${size}" font-weight="${w.bold ? 700 : 400}" font-style="${w.italic ? 'italic' : 'normal'}" fill="${color}"${w.shadow ? ' filter="url(#s)"' : ''} xml:space="preserve">${escapeXml(text)}</text></svg>`;
-  const png = await sharp(Buffer.from(svg)).png().toBuffer();
-  const trimmed = await sharp(png).trim({ threshold: 1 }).png().toBuffer();
-  return sharp(trimmed).resize({ width: Math.max(1, targetW) }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await drawText(svg);
+  // resize() returns a new buffer, so callers can change opacity without touching the cached one
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .resize({ width: Math.max(1, targetW) }).raw().toBuffer({ resolveWithObject: true });
 }
 
 async function renderImageMark(w, targetW) {
-  return sharp(w.file, { failOn: 'none' })
+  const run = () => sharp(w.file, { failOn: 'none' })
     .rotate()
     .ensureAlpha()
     .resize({ width: Math.max(1, targetW) })
     .raw()
     .toBuffer({ resolveWithObject: true });
+  return /\.svg$/i.test(w.file) ? oneAtATime(run) : run(); // an SVG logo may contain text
 }
 
 /** @returns {{data:Buffer,width:number,height:number}} unrotated mark with opacity applied */
@@ -193,4 +242,4 @@ async function tileLayers(w, mark, W, H) {
   return layers;
 }
 
-module.exports = { buildLayers, buildMark, placeMark, regionLuminance, applyOpacity, recolorRaw, renderText };
+module.exports = { buildLayers, buildMark, placeMark, regionLuminance, applyOpacity, recolorRaw, renderText, usableFonts };

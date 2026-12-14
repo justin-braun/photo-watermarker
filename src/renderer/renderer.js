@@ -46,15 +46,26 @@
   }
 
   /* ---------- preview ---------- */
-  let previewTimer = 0, previewSeq = 0;
-  function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(runPreview, 120); }
+  // Renders continuously while a slider or watermark is being dragged: one render runs at a time,
+  // and if anything changed meanwhile the next one starts as soon as it finishes.
+  let previewBusy = false, previewDirty = false;
+  async function schedulePreview() {
+    previewDirty = true;
+    if (previewBusy) return;
+    previewBusy = true;
+    const slow = setTimeout(() => { $('busy').hidden = false; }, 400);
+    try {
+      while (previewDirty) { previewDirty = false; await runPreview(); }
+    } finally {
+      previewBusy = false;
+      clearTimeout(slow); $('busy').hidden = true;
+    }
+  }
   async function runPreview() {
-    if (state.current < 0) return;
-    const seq = ++previewSeq;
-    $('busy').hidden = false;
-    const r = await window.api.preview(state.images[state.current], state.wms, state.overrides);
-    if (seq !== previewSeq) return;
-    $('busy').hidden = true;
+    const file = state.images[state.current];
+    if (!file) return;
+    const r = await window.api.preview(file, state.wms, state.overrides);
+    if (state.images[state.current] !== file) return;
     if (r.error) { showErrors([`Preview failed: ${r.error}`]); return; }
     showErrors([]);
     state.imgSize = { w: r.width, h: r.height };
@@ -84,13 +95,28 @@
     $('pwrap').style.width = Math.max(1, Math.floor(state.imgSize.w * k)) + 'px';
     $('pwrap').style.height = Math.max(1, Math.floor(state.imgSize.h * k)) + 'px';
   }
+  // Handles are updated in place so the one being dragged or focused survives a re-render.
   function renderBoxes() {
+    const root = $('boxes');
     const selId = sel() && sel().id;
-    $('boxes').innerHTML = state.boxes.map((b) => {
+    const old = new Map([...root.querySelectorAll('.mbox')].map((el) => [el.dataset.id, el]));
+    state.boxes.forEach((b, order) => {
       const w = state.wms.find((x) => x.id === b.id);
       const label = w ? (w.type === 'text' ? w.text : baseName(w.file || 'watermark')) : 'watermark';
-      return `<div class="mbox${b.id === selId ? ' sel' : ''}" tabindex="0" data-id="${b.id}" role="button" aria-label="Move watermark ${esc(label)}. Arrow keys nudge." style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%"></div>`;
-    }).join('');
+      let el = old.get(b.id);
+      old.delete(b.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.tabIndex = 0; el.dataset.id = b.id; el.setAttribute('role', 'button');
+        root.appendChild(el);
+      }
+      el.className = 'mbox' + (b.id === selId ? ' sel' : '');
+      el.style.zIndex = order + 1; // the mark drawn on top is the one grabbed
+      el.setAttribute('aria-label', `Move watermark ${label}. Arrow keys nudge.`);
+      if (!(drag && drag.el === el)) Object.assign(el.style, { left: b.x * 100 + '%', top: b.y * 100 + '%' });
+      Object.assign(el.style, { width: b.w * 100 + '%', height: b.h * 100 + '%' });
+    });
+    old.forEach((el) => el.remove());
   }
   let drag = null;
   const SNAP_PX = 8;
@@ -104,8 +130,9 @@
     $('boxes').querySelectorAll('.guide').forEach((g) => g.remove());
     for (const g of list) { const d = document.createElement('div'); d.className = 'guide ' + g.axis; d.style[g.axis === 'v' ? 'left' : 'top'] = g.at * 100 + '%'; $('boxes').appendChild(d); }
   }
+  const centerOf = (cx, cy) => ({ x: +cx.toFixed(4), y: +cy.toFixed(4) });
   function commitCenter(w, cx, cy) {
-    setOverride(w, { x: +cx.toFixed(4), y: +cy.toFixed(4) });
+    setOverride(w, centerOf(cx, cy));
     $('style').value = '';
     renderCustomControls(); renderGrid(); renderImages(); persist(); schedulePreview();
   }
@@ -113,7 +140,7 @@
     const el = e.target.closest('.mbox'); if (!el) return;
     const i = state.wms.findIndex((w) => w.id === el.dataset.id);
     if (i < 0) return;
-    if (state.sel !== i) { state.sel = i; renderList(); loadControls(); renderBoxes(); return; }
+    if (state.sel !== i) { state.sel = i; renderList(); loadControls(); renderBoxes(); }
     const b = state.boxes.find((x) => x.id === el.dataset.id);
     const rect = $('pwrap').getBoundingClientRect();
     drag = { el, w: state.wms[i], b, sx: e.clientX, sy: e.clientY, rect, x: b.x, y: b.y, moved: false };
@@ -137,6 +164,7 @@
     drag.cur = { x, y };
     Object.assign(drag.el.style, { left: x * 100 + '%', top: y * 100 + '%' });
     guides(g);
+    if (drag.moved) { setOverride(w, centerOf(x + b.w / 2, y + b.h / 2)); schedulePreview(); }
   });
   const endDrag = () => {
     if (!drag) return;
@@ -158,7 +186,6 @@
     b.x = cx - b.w / 2; b.y = cy - b.h / 2; // keep following keystrokes before the re-render lands
     Object.assign(el.style, { left: b.x * 100 + '%', top: b.y * 100 + '%' });
     commitCenter(w, cx, cy);
-    setTimeout(() => { const n = $('boxes').querySelector(`.mbox[data-id="${w.id}"]`); if (n) n.focus(); }, 250);
   });
   window.addEventListener('resize', fitPreview);
 
@@ -188,6 +215,27 @@
     const w = sel();
     $('grid9').innerHTML = Array.from({ length: 9 }, (_, i) => `<button type="button" class="cell" data-p="${i}" aria-pressed="${!effectiveCustom(w) && w.position === i}" aria-label="Position ${i + 1}"></button>`).join('');
   }
+  /* ---------- fonts ---------- */
+  // The options in index.html are the fallback if the system list cannot be read.
+  function showFont(name) {
+    const list = $('tfont');
+    list.querySelector('option[data-missing]')?.remove();
+    if (![...list.options].some((o) => o.value === name)) {
+      const o = new Option(`${name} (not available)`, name); // e.g. a preset from another computer
+      o.dataset.missing = '1';
+      list.prepend(o);
+    }
+    list.value = name;
+  }
+  async function loadFonts() {
+    const fonts = await window.api.listFonts();
+    if (fonts.length) {
+      $('tfont').replaceChildren(...fonts.map((f) => new Option(f, f)));
+      if (sel()) showFont(sel().font);
+    }
+    window.__fontsReady = true; // test hook
+  }
+
   function loadControls() {
     const w = sel();
     if (!w) return;
@@ -198,7 +246,7 @@
     $('textBlock').style.display = text ? 'grid' : 'none';
     $('recolorRow').style.display = text ? 'none' : 'grid';
     $('wfile').textContent = w.file ? baseName(w.file) : 'No image chosen';
-    $('ttext').value = w.text; $('tfont').value = w.font; $('tcolor').value = w.color;
+    $('ttext').value = w.text; showFont(w.font); $('tcolor').value = w.color;
     $('tbold').checked = w.bold; $('titalic').checked = w.italic; $('tshadow').checked = w.shadow; $('tauto').checked = w.autoContrast;
     $('recolorOn').checked = w.recolor.enabled; $('recolor').value = w.recolor.color; $('tileOn').checked = w.tile.enabled;
     $('style').value = '';
@@ -355,6 +403,7 @@
     if (saved.keepMetadata === false) $('meta').checked = false;
     useWatermarks(saved.watermarks && saved.watermarks.length ? saved.watermarks : [newWatermark('text', { text: '© Your name' })]);
     renderImages();
+    loadFonts();
   }
   window.__add = addImages; window.__addMark = addWatermark; window.__refresh = updateExportEnabled; window.__state = state; // test hooks
   init();

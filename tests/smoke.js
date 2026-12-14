@@ -16,6 +16,18 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   const win = await app.firstWindow();
   const errs = []; win.on('pageerror', (e) => errs.push(e.message));
   await win.waitForSelector('#wmlist li');
+  const launched = Date.now();
+  await win.waitForFunction(() => window.__fontsReady, null, { timeout: 60000 });
+  console.log(`font list ready after ${Date.now() - launched} ms`);
+  // the version is in the title bar and in Help > About
+  const version = require('../package.json').version;
+  const info = await app.evaluate(async ({ Menu, dialog, BrowserWindow }) => {
+    let text = null;
+    dialog.showMessageBox = async (_w, o) => { text = o.detail; return { response: 0 }; };
+    await Menu.getApplicationMenu().getMenuItemById('about').click();
+    return { title: BrowserWindow.getAllWindows()[0].getTitle(), about: text };
+  });
+  if (!info.title.endsWith(version) || !info.about.includes(`Version ${version}`)) throw new Error('version: ' + JSON.stringify(info));
   // Help > Check for Updates exists, and from a non-installed build explains why it can't update
   const shown = await app.evaluate(async ({ Menu, dialog }) => {
     const item = Menu.getApplicationMenu().getMenuItemById('check-updates');
@@ -36,8 +48,31 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   const wrap = await win.locator('#pwrap').boundingBox();
   await win.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
   await win.mouse.down();
+  const src = () => win.evaluate(() => document.getElementById('preview').src);
+  const changesFrom = (old) => win.waitForFunction((o) => document.getElementById('preview').src !== o, old, { timeout: 5000 });
+  const beforeDrag = await src();
   await win.mouse.move(wrap.x + wrap.width * 0.25, wrap.y + wrap.height * 0.4, { steps: 8 });
+  await changesFrom(beforeDrag); // re-rendered while the button is still down
   await win.mouse.up();
+  // the preview keeps up while a slider is moving, without waiting for it to stop
+  const frames = await win.evaluate(async () => {
+    const img = document.getElementById('preview'), slider = document.getElementById('opacity');
+    let n = 0;
+    const seen = new MutationObserver(() => n++);
+    seen.observe(img, { attributes: true, attributeFilter: ['src'] });
+    const start = performance.now();
+    for (let i = 0; performance.now() - start < 2000; i++) {
+      slider.value = 40 + (i % 60); slider.dispatchEvent(new Event('input'));
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    seen.disconnect();
+    slider.value = 100; slider.dispatchEvent(new Event('input'));
+    return n;
+  });
+  console.log(`preview frames in 2s of slider movement: ${frames}`);
+  if (frames < 4) throw new Error('preview does not update while the slider moves');
+  const border = await win.evaluate(() => getComputedStyle(document.querySelector('.mbox.sel')).borderTopStyle);
+  if (border !== 'none') throw new Error('watermark outline still drawn: ' + border);
   await win.waitForFunction(() => document.getElementById('resetPhoto').disabled === false);
   await win.waitForTimeout(600);
   const moved = await win.locator('.mbox.sel').boundingBox();
@@ -47,6 +82,19 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   await win.screenshot({ path: process.env.SHOT2 || path.join(dir, 'shot-drag.png') });
   await win.click('#addText');
   await win.fill('#ttext', 'Sample Studio');
+  // the font list is read from the system, and picking another font changes the preview
+  const names = await win.locator('#tfont option').allTextContents();
+  console.log(`system fonts offered: ${names.length}`);
+  await win.waitForTimeout(800);
+  const before = await win.evaluate(() => document.getElementById('preview').src);
+  const current = await win.locator('#tfont').inputValue();
+  let switched = false;
+  for (const name of names.filter((n) => n !== current).slice(0, 5)) {
+    await win.selectOption('#tfont', name);
+    await win.waitForTimeout(800);
+    if (await win.evaluate(() => document.getElementById('preview').src) !== before) { switched = true; break; }
+  }
+  if (!switched) throw new Error('changing the font did not change the preview');
   await win.selectOption('#style', 'tile');
   await win.waitForTimeout(1200);
   await win.screenshot({ path: process.env.SHOT || path.join(dir, 'shot.png') });

@@ -196,3 +196,14 @@ test('export honors a dragged position; preview boxes match; tiled marks have no
   const tiled = await renderPreview(src, [{ ...wm, tile: { enabled: true, gap: 10 } }], null, 500);
   assert.strictEqual(tiled.boxes.length, 0);
 });
+
+test('usableFonts drops families the engine cannot draw', async () => {
+  const { usableFonts } = require('../src/core/watermark');
+  assert.deepStrictEqual(await usableFonts(['No Such Family 123', "Nor This'n"]), []);
+});
+
+test('many different text marks can be drawn at once without crashing', async () => {
+  const { renderText } = require('../src/core/watermark');
+  const jobs = Array.from({ length: 60 }, (_, i) => renderText(newWatermark('text', { text: `Mark ${i}` }), 200, '#ffffff'));
+  assert.strictEqual((await Promise.all(jobs)).length, 60);
+});

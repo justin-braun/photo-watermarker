@@ -4,7 +4,7 @@ Desktop app (Windows, macOS Intel and Apple Silicon, Linux) that batch-watermark
 
 ## Features
 - Add single photos, many photos, or a whole folder (drag and drop works). JPEG, PNG, WebP, TIFF, HEIC/HEIF.
-- Any number of watermarks, each an **image** or **text** created in the app (font, bold/italic, color, soft shadow, auto-contrast).
+- Any number of watermarks, each an **image** or **text** created in the app (any installed font the image engine can draw, bold/italic, color, soft shadow, auto-contrast).
 - Per watermark: 9-point position, margin, X/Y offset, scale (% of photo width), rotation, opacity, recolor, tiling with gap.
 - **Drag to place:** drag any watermark on the preview to put it exactly where you want (for example next to the action, away from crops). It snaps to the center and margin lines (hold Shift to turn snapping off), and arrow keys nudge it (Shift for bigger steps). Positions are saved per photo, stored as a fraction of the photo so they hold at any resolution, and the mark can never leave the photo. "Apply to all photos" reuses a position everywhere; "Reset this photo" goes back to the preset position. Tiled marks can't be dragged.
 - Best-practice style presets (Signature corner, Proof center, Proof tiled) and inline tips on opacity, margin and size.
