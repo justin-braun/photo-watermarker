@@ -25,9 +25,10 @@ jobs:
       - run: npm test
       - run: sudo apt-get update && sudo apt-get install -y xvfb && xvfb-run -a node tests/smoke.js
 
-  tag:
-    # Only for release/* branch pushes: create the version tag on this exact commit.
-    if: startsWith(github.ref, 'refs/heads/release/')
+  prepare:
+    # Works out the version tag, makes sure the tag exists (release/* branch pushes create it),
+    # and creates one shared draft release that the three build jobs upload into.
+    if: github.event_name == 'push'
     needs: test
     runs-on: ubuntu-latest
     outputs:
@@ -38,34 +39,35 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v$(node -p "require('./package.json').version")"
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            # A published release is final: never replace it. A draft from a failed run is discarded.
-            PUBLISHED=$(gh release view "$TAG" --json isDraft --jq '.isDraft == false' 2>/dev/null || echo false)
-            if [ "$PUBLISHED" = "true" ]; then
-              echo "Release $TAG is already published. Bump the version in package.json (npm version patch) and push again." >&2
-              exit 1
+          REPO="${{ github.repository }}"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v$(node -p "require('./package.json').version")"
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              # A published release is final: never replace it. A draft from a failed run is discarded.
+              PUBLISHED=$(gh release view "$TAG" --json isDraft --jq '.isDraft == false' 2>/dev/null || echo false)
+              if [ "$PUBLISHED" = "true" ]; then
+                echo "Release $TAG is already published. Bump the version in package.json (npm version patch) and push again." >&2
+                exit 1
+              fi
+              echo "Replacing unpublished tag and draft releases for $TAG from an earlier run."
+              git push origin ":refs/tags/$TAG"
             fi
-            echo "Replacing unpublished tag and draft releases for $TAG from an earlier run."
-            git push origin ":refs/tags/$TAG"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "$TAG"
+            git push origin "$TAG"
           fi
-          # Remove leftover drafts for this tag (published releases were rejected above).
-          for ID in $(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do
-            gh api -X DELETE "repos/${{ github.repository }}/releases/$ID"
+          # Remove leftover drafts for this tag, then create the one shared draft.
+          for ID in $(gh api "repos/$REPO/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do
+            gh api -X DELETE "repos/$REPO/releases/$ID"
           done
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "$TAG"
-          git push origin "$TAG"
-          # One shared draft release up front, so the three parallel build jobs upload into it
-          # instead of each creating its own.
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [test, tag]
-    # Run after tests, and after the tag job when it ran (skipped for tag pushes).
-    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.tag.result == 'success' || needs.tag.result == 'skipped') && github.event_name == 'push' }}
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -87,3 +89,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Optional code signing (set these repo secrets to remove OS warnings):
           # CSC_LINK / CSC_KEY_PASSWORD (macOS, Windows), APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID
+
+  publish:
+    # Publishes the draft once every platform built. Remove this job to review drafts by hand.
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${{ github.repository }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
+          ID=$(gh api "repos/$REPO/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -1)
+          [ -n "$ID" ] || { echo "No draft release found for $TAG" >&2; exit 1; }
+          # Refuse to publish a partial release: every platform's update file must be attached.
+          ASSETS=$(gh api "repos/$REPO/releases/$ID" --jq '[.assets[].name]|join(" ")')
+          for f in latest.yml latest-mac.yml latest-linux.yml; do
+            case " $ASSETS " in *" $f "*) ;; *) echo "Missing $f; not publishing $TAG" >&2; exit 1;; esac
+          done
+          gh api -X PATCH "repos/$REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"Published \(.tag_name): \(.html_url)"'
