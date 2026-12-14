@@ -1,0 +1,28 @@
+appId: com.photowatermarker.app
+productName: Photo Watermarker
+copyright: Photo Watermarker
+directories:
+  buildResources: build
+  output: dist
+files:
+  - src/**/*
+  - package.json
+asarUnpack:
+  - "**/node_modules/sharp/**/*"
+  - "**/node_modules/@img/**/*"
+mac:
+  category: public.app-category.photography
+  target: [dmg, zip]   # zip is required by electron-updater on macOS
+  icon: build/icon.png
+win:
+  target: nsis
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: [AppImage, deb]
+  category: Graphics
+  icon: build/icon.png
+publish:
+  provider: github

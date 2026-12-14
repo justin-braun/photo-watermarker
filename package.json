@@ -1,0 +1,30 @@
+{
+  "name": "photo-watermarker",
+  "version": "0.1.0",
+  "description": "Batch watermark photos with image and text watermarks at original quality",
+  "main": "src/main/main.js",
+  "author": "Photo Watermarker",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "icons": "node scripts/make-icons.js",
+    "dist": "electron-builder",
+    "pack": "electron-builder --dir"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "heic-decode": "^2.1.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/justin-braun/photo-watermarker.git"
+  },
+  "homepage": "https://github.com/justin-braun/photo-watermarker"
+}

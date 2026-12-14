@@ -1,0 +1,39 @@
+# Photo Watermarker
+
+Desktop app (Windows, macOS, Linux) that batch-watermarks photos with image and text watermarks, then saves each one in its original format at matching quality.
+
+## Features
+- Add single photos, many photos, or a whole folder (drag and drop works). JPEG, PNG, WebP, TIFF, HEIC/HEIF.
+- Any number of watermarks, each an **image** or **text** created in the app (font, bold/italic, color, soft shadow, auto-contrast).
+- Per watermark: 9-point position, margin, X/Y offset, scale (% of photo width), rotation, opacity, recolor, tiling with gap.
+- Best-practice style presets (Signature corner, Proof center, Proof tiled) and inline tips on opacity, margin and size.
+- Live preview that uses the same engine as export. Save, import and export presets as JSON.
+- Output: same format and pixel size as the original, EXIF and color profile kept, originals never overwritten.
+  - JPEG is re-saved at the quality and chroma subsampling estimated from the original's quantization tables (never below 85).
+  - PNG stays lossless, WebP keeps lossless/lossy mode, TIFF uses LZW.
+  - HEIC photos export as high-quality JPEG (q95, 4:4:4) because the image library cannot write HEIC. HEIC metadata is not carried over.
+- Auto-update from GitHub Releases.
+
+## Develop
+```bash
+npm install
+npm start          # run the app
+npm test           # unit + integration tests (core engine)
+xvfb-run -a node tests/smoke.js   # end-to-end UI test (Linux; omit xvfb-run on desktop)
+npm run pack       # unpacked build in dist/
+```
+
+## Release and updates
+Push a version tag and CI builds installers for all three platforms and publishes a GitHub Release:
+```bash
+npm version patch && git push --follow-tags
+```
+Installed apps check the latest release on launch, download it, and offer "Restart and update".
+Unsigned builds work but show OS warnings; add the signing secrets listed in `.github/workflows/release.yml` to remove them.
+
+## Layout
+`src/core` image engine (no Electron), `src/main` Electron main process, `src/renderer` UI, `mockup/` design mockup.
+
+## Known limits
+- 16-bit PNG/TIFF are processed as 8-bit.
+- Text uses fonts installed on the machine; shared presets fall back to a generic font if one is missing.

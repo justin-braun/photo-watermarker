@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src file:; img-src file: data:; style-src file: 'unsafe-inline'; script-src file:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Watermarker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M13 19l8-6M16 19l5-3.5"/></svg></span>Photo Watermarker</h1>
+  <span class="pill"><label for="preset">Preset</label><select id="preset"><option value="">Unsaved</option></select></span>
+  <button type="button" id="presetSave">Save</button><button type="button" id="presetDelete">Delete</button>
+  <button type="button" id="presetImport">Import</button><button type="button" id="presetExport">Export JSON</button>
+  <button type="button" id="theme" aria-label="Toggle light or dark theme">Theme</button>
+</header>
+<div class="banner" id="updateBanner" role="status" hidden><span id="updateText"></span><button type="button" id="updateBtn">Restart and update</button></div>
+<main>
+  <aside>
+    <h2>Images <span id="count" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
+    <div class="row"><button type="button" id="addFiles">Add files</button><button type="button" id="addFolder">Add folder</button></div>
+    <ul class="imgs" id="imgs" role="listbox" aria-label="Images"></ul>
+    <div class="row" style="padding-top:8px;border-top:1px solid var(--line)"><button type="button" id="removeImg">Remove</button><button type="button" id="clearImgs">Clear</button></div>
+    <div class="row note" style="padding-bottom:10px">Drop photos or a folder anywhere. JPEG, PNG, WebP, TIFF, HEIC.</div>
+  </aside>
+  <div class="stage">
+    <div class="stagebox" id="stagebox">
+      <div class="empty" id="empty">Drop photos or a folder here, or use Add files. Then add a watermark on the right.</div>
+      <img id="preview" alt="Preview with watermarks" hidden>
+      <span class="busy" id="busy" hidden>Rendering</span>
+    </div>
+    <div class="statusbar"><span id="sFile">No image</span><span id="sDim"></span><span id="sFmt"></span><span>Preview is scaled to fit. Export uses full resolution.</span></div>
+  </div>
+  <section class="insp">
+    <h2>Watermarks</h2>
+    <ul class="wmlist" id="wmlist" role="listbox" aria-label="Watermarks"></ul>
+    <div class="row" style="padding-top:8px"><button type="button" id="addImage">Add image</button><button type="button" id="addText">Add text</button></div>
+    <div class="ctl" id="ctl" hidden>
+      <div class="field" style="grid-template-columns:76px 1fr"><label for="style">Style</label><select id="style"><option value="">Custom</option><option value="corner">Signature (corner)</option><option value="center">Proof (center)</option><option value="tile">Proof (tiled)</option></select></div>
+      <div class="note" id="tip" role="status"></div>
+      <div class="file" id="imgBlock"><span id="wfile"></span><button type="button" id="browseWm">Browse</button></div>
+      <div id="textBlock" style="display:none;gap:8px;grid-template-columns:1fr 1fr">
+        <div style="grid-column:1/3"><label for="ttext" class="note">Text</label><input type="text" id="ttext" style="width:100%"></div>
+        <div><label for="tfont" class="note">Font</label><select id="tfont" style="width:100%"><option>Georgia</option><option>Helvetica</option><option>Arial</option><option>Courier New</option><option>Impact</option><option>Brush Script MT</option></select></div>
+        <div><label for="tcolor" class="note">Color</label><input id="tcolor" type="color" value="#ffffff" style="width:100%;height:28px"></div>
+        <label class="pill"><input type="checkbox" id="tbold"> Bold</label><label class="pill"><input type="checkbox" id="titalic"> Italic</label>
+        <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tshadow"> Soft shadow for legibility</label>
+        <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tauto"> Auto contrast: white or black per photo</label>
+      </div>
+      <div class="posrow"><div><div class="note" style="margin-bottom:4px">Position</div><div class="grid9" id="grid9"></div></div><div class="note">Anchor sets where margin and offset start from.</div></div>
+      <div class="field"><label for="margin">Margin</label><input id="margin" type="range" min="0" max="15" step="0.5"><output id="o-margin"></output></div>
+      <div class="field"><label for="offsetX">Offset X</label><input id="offsetX" type="range" min="-20" max="20" step="0.5"><output id="o-offsetX"></output></div>
+      <div class="field"><label for="offsetY">Offset Y</label><input id="offsetY" type="range" min="-20" max="20" step="0.5"><output id="o-offsetY"></output></div>
+      <div class="field"><label for="scale">Scale</label><input id="scale" type="range" min="2" max="80"><output id="o-scale"></output></div>
+      <div class="field"><label for="rotation">Rotation</label><input id="rotation" type="range" min="-180" max="180"><output id="o-rotation"></output></div>
+      <div class="field"><label for="opacity">Opacity</label><input id="opacity" type="range" min="0" max="100"><output id="o-opacity"></output></div>
+      <div class="field" id="recolorRow"><label for="recolor">Recolor</label><span class="pill"><input id="recolorOn" type="checkbox" aria-label="Enable recolor"><input id="recolor" type="color" value="#ffffff" aria-label="Recolor color"></span><span></span></div>
+      <div class="field"><label for="tileOn">Tile</label><span class="pill"><input id="tileOn" type="checkbox"><span class="note">repeat across photo</span></span><span></span></div>
+      <div class="field"><label for="gap">Tile gap</label><input id="gap" type="range" min="0" max="40"><output id="o-gap"></output></div>
+    </div>
+  </section>
+</main>
+<div class="errors" id="errors" role="alert"></div>
+<footer>
+  <span class="pill"><label for="out">Output folder</label><input type="text" id="out" readonly placeholder="Choose a folder"><button type="button" id="browseOut">Browse</button></span>
+  <span class="pill"><label for="suffix">Suffix</label><input type="text" id="suffix" value="_wm" style="width:60px"></span>
+  <span class="pill"><input type="checkbox" id="meta" checked><label for="meta">Keep EXIF and color profile</label></span>
+  <span class="note">Format and quality match each original. HEIC exports as JPEG.</span>
+  <span class="grow"></span>
+  <div class="bar" aria-hidden="true"><i id="prog"></i></div><span class="note" id="ptxt" style="min-width:110px">Ready</span>
+  <button type="button" id="cancel" hidden>Cancel</button>
+  <button type="button" class="primary" id="export" disabled>Export</button>
+</footer>
+<script src="../core/config.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>
