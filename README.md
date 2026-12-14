@@ -1,6 +1,6 @@
 # Photo Watermarker
 
-Desktop app (Windows, macOS, Linux) that batch-watermarks photos with image and text watermarks, then saves each one in its original format at matching quality.
+Desktop app (Windows, macOS Intel and Apple Silicon, Linux) that batch-watermarks photos with image and text watermarks, then saves each one in its original format at matching quality.
 
 ## Features
 - Add single photos, many photos, or a whole folder (drag and drop works). JPEG, PNG, WebP, TIFF, HEIC/HEIF.

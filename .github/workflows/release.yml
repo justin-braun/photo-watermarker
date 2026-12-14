@@ -76,6 +76,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Add native image libraries for both Mac architectures
+        if: runner.os == 'macOS'
+        run: |
+          npm install --no-save --ignore-scripts --os=darwin --cpu=arm64 sharp
+          npm install --no-save --ignore-scripts --os=darwin --cpu=x64 sharp
+          ls node_modules/@img | grep darwin
       - run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

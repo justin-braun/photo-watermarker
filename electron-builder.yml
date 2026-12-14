@@ -12,7 +12,11 @@ asarUnpack:
   - "**/node_modules/@img/**/*"
 mac:
   category: public.app-category.photography
-  target: [dmg, zip]   # zip is required by electron-updater on macOS
+  # zip is required by electron-updater on macOS. Both architectures are built in one run so
+  # a single latest-mac.yml lists Intel and Apple Silicon.
+  target:
+    - { target: dmg, arch: [arm64, x64] }
+    - { target: zip, arch: [arm64, x64] }
   icon: build/icon.png
 win:
   target: nsis
