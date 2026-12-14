@@ -41,6 +41,8 @@ jobs:
             echo "Tag $TAG already exists. Bump the version in package.json (npm version patch) and push again." >&2
             exit 1
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "$TAG"
           git push origin "$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
