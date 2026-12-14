@@ -24,11 +24,13 @@ npm run pack       # unpacked build in dist/
 ```
 
 ## Release and updates
-Push a version tag and CI builds installers for all three platforms and publishes a GitHub Release:
+Either push a version tag, or push a `release/*` branch and let CI create the tag from `package.json`:
 ```bash
-npm version patch && git push --follow-tags
+npm version patch                      # bumps package.json, commits and tags locally
+git push origin v0.1.1                 # option 1: tag push
+git push origin HEAD:release/v0.1.1    # option 2: branch push, CI creates tag v0.1.1
 ```
-Installed apps check the latest release on launch, download it, and offer "Restart and update".
+CI tests, builds installers for all three platforms and publishes a GitHub Release. Installed apps check the latest release on launch, download it, and offer "Restart and update". The version in `package.json` must be new, or the tag step fails.
 Unsigned builds work but show OS warnings; add the signing secrets listed in `.github/workflows/release.yml` to remove them.
 
 ## Layout

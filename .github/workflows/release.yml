@@ -1,10 +1,18 @@
 name: Release
-# Pushing a tag like v1.2.0 builds installers for every OS and publishes a GitHub
-# Release. Installed copies of the app check that release and update themselves.
+# Two ways to release:
+#   1. Push a tag like v1.2.0.
+#   2. Push a branch named release/<anything> (for example release/v1.2.0). The workflow
+#      then creates the tag v<version from package.json> on that commit itself.
+# Either way it tests, builds installers for every OS and publishes a GitHub Release.
+# Installed copies of the app check that release and update themselves.
 on:
   push:
     tags: ['v*']
+    branches: ['release/**']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   test:
@@ -17,8 +25,30 @@ jobs:
       - run: npm test
       - run: sudo apt-get update && sudo apt-get install -y xvfb && xvfb-run -a node tests/smoke.js
 
-  build:
+  tag:
+    # Only for release/* branch pushes: create the version tag on this exact commit.
+    if: startsWith(github.ref, 'refs/heads/release/')
     needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: t
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists. Bump the version in package.json (npm version patch) and push again." >&2
+            exit 1
+          fi
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [test, tag]
+    # Run after tests, and after the tag job when it ran (skipped for tag pushes).
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.tag.result == 'success' || needs.tag.result == 'skipped') && github.event_name == 'push' }}
     strategy:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
@@ -28,7 +58,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx electron-builder --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+      - run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Optional code signing (set these repo secrets to remove OS warnings):
