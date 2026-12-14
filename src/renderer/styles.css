@@ -86,3 +86,16 @@ input[type=text]{width:150px;font-family:var(--font-mono);font-size:11.5px}
 .stage{min-height:0}
 .stagebox{min-height:0;overflow:hidden}
 [hidden]{display:none !important}
+
+.pwrap{position:relative;box-shadow:0 6px 28px rgba(0,0,0,.25);user-select:none;touch-action:none}
+.pwrap>img{display:block;width:100%;height:100%;box-shadow:none}
+.boxes{position:absolute;inset:0}
+.mbox{position:absolute;border:1px dashed transparent;cursor:pointer;outline:none}
+.pwrap:hover .mbox{border-color:rgba(255,255,255,.55)}
+.mbox.sel{border:2px dashed var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);cursor:move}
+.mbox:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.guide{position:absolute;background:var(--accent);opacity:.9;pointer-events:none}
+.guide.v{top:0;bottom:0;width:1px}.guide.h{left:0;right:0;height:1px}
+.customRow{display:grid;gap:6px}
+.customRow[hidden]{display:none}
+.dot{color:var(--accent);margin-left:4px;font-size:10px}

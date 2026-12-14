@@ -79,6 +79,12 @@ async function rotateMark(mark, degrees) {
 
 /** Top-left for a mark of size (mw, mh) inside a W x H photo. */
 function placeMark(w, mw, mh, W, H) {
+  if (w.custom) {
+    // Dragged position: center the mark there, but never let it cross the photo edge.
+    const left = Math.min(Math.max(0, W - mw), Math.max(0, Math.round(w.custom.x * W - mw / 2)));
+    const top = Math.min(Math.max(0, H - mh), Math.max(0, Math.round(w.custom.y * H - mh / 2)));
+    return { left, top };
+  }
   const col = w.position % 3;
   const row = Math.floor(w.position / 3);
   const m = (w.margin / 100) * W;
@@ -120,8 +126,11 @@ async function toLayer(mark, left, top, W, H) {
 /**
  * Builds composite layers for all enabled watermarks.
  * @param {{data:Buffer,width:number,height:number,channels:number}} base decoded photo (raw)
+ * @param {{boxes?:Array}} [out] if given, `out.boxes` receives each placed (non-tiled) mark's
+ *   normalized bounding box {id,x,y,w,h}, which the UI uses for drag handles.
  */
-async function buildLayers(base, watermarks) {
+async function buildLayers(base, watermarks, out) {
+  if (out) out.boxes = [];
   const W = base.width, H = base.height;
   const layers = [];
   for (const raw of watermarks) {
@@ -146,6 +155,7 @@ async function buildLayers(base, watermarks) {
     }
     const layer = await toLayer(rotated, pos.left, pos.top, W, H);
     if (layer) layers.push(layer);
+    if (out) out.boxes.push({ id: w.id, x: pos.left / W, y: pos.top / H, w: rotated.width / W, h: rotated.height / H });
   }
   return layers;
 }

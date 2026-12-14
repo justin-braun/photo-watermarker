@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const baseName = (p) => p.split(/[\\/]/).pop();
 
-  const state = { images: [], current: -1, wms: [], sel: -1, presets: {}, exporting: false };
+  const state = { images: [], current: -1, wms: [], sel: -1, presets: {}, exporting: false, overrides: {}, boxes: [], imgSize: null };
   const RANGES = { margin: '%', offsetX: '%', offsetY: '%', scale: '%', rotation: '°', opacity: '%' };
 
   const sel = () => state.wms[state.sel];
@@ -14,7 +14,7 @@
   function renderImages() {
     $('count').textContent = state.images.length || '';
     $('imgs').innerHTML = state.images.map((f, i) =>
-      `<li role="option" tabindex="0" aria-selected="${i === state.current}" data-i="${i}" title="${esc(f)}"><span><span class="nm">${esc(baseName(f))}</span></span></li>`).join('');
+      `<li role="option" tabindex="0" aria-selected="${i === state.current}" data-i="${i}" title="${esc(f)}"><span><span class="nm">${esc(baseName(f))}${hasCustom(f) ? '<span class="dot" title="Custom watermark position" aria-label="Custom position">\u25cf</span>' : ''}</span></span></li>`).join('');
     const n = state.images.length;
     $('export').textContent = n ? `Export ${n} image${n === 1 ? '' : 's'}` : 'Export';
     $('empty').hidden = n > 0;
@@ -30,7 +30,7 @@
   async function selectImage(i) {
     state.current = i;
     renderImages();
-    if (i < 0) { $('preview').hidden = true; $('empty').hidden = false; $('sFile').textContent = 'No image'; $('sDim').textContent = ''; $('sFmt').textContent = ''; return; }
+    if (i < 0) { $('pwrap').hidden = true; $('empty').hidden = false; $('sFile').textContent = 'No image'; $('sDim').textContent = ''; $('sFmt').textContent = ''; return; }
     const f = state.images[i];
     $('sFile').textContent = baseName(f);
     const info = await window.api.inspect(f);
@@ -52,13 +52,128 @@
     if (state.current < 0) return;
     const seq = ++previewSeq;
     $('busy').hidden = false;
-    const r = await window.api.preview(state.images[state.current], state.wms);
+    const r = await window.api.preview(state.images[state.current], state.wms, state.overrides);
     if (seq !== previewSeq) return;
     $('busy').hidden = true;
     if (r.error) { showErrors([`Preview failed: ${r.error}`]); return; }
     showErrors([]);
+    state.imgSize = { w: r.width, h: r.height };
+    state.boxes = r.boxes || [];
     $('preview').src = r.dataUrl;
-    $('preview').hidden = false;
+    $('pwrap').hidden = false;
+    fitPreview();
+    renderBoxes();
+  }
+
+  /* ---------- drag to position ---------- */
+  const curFile = () => state.images[state.current];
+  const overrideFor = (w) => (state.overrides[curFile()] || {})[w.id];
+  const hasCustom = (f) => Object.values(state.overrides[f] || {}).some((v) => v && typeof v === 'object');
+  /** The custom position in effect for the watermark on the current photo, or null. */
+  const effectiveCustom = (w) => { const o = overrideFor(w); return o === undefined ? w.custom : (o || null); };
+  function setOverride(w, value) {
+    const f = curFile(); if (!f) return;
+    const m = state.overrides[f] || (state.overrides[f] = {});
+    if (value === undefined) delete m[w.id]; else m[w.id] = value;
+    if (!Object.keys(m).length) delete state.overrides[f];
+  }
+  function fitPreview() {
+    if (!state.imgSize) return;
+    const box = $('stagebox'); const pad = 40;
+    const k = Math.min((box.clientWidth - pad) / state.imgSize.w, (box.clientHeight - pad) / state.imgSize.h);
+    $('pwrap').style.width = Math.max(1, Math.floor(state.imgSize.w * k)) + 'px';
+    $('pwrap').style.height = Math.max(1, Math.floor(state.imgSize.h * k)) + 'px';
+  }
+  function renderBoxes() {
+    const selId = sel() && sel().id;
+    $('boxes').innerHTML = state.boxes.map((b) => {
+      const w = state.wms.find((x) => x.id === b.id);
+      const label = w ? (w.type === 'text' ? w.text : baseName(w.file || 'watermark')) : 'watermark';
+      return `<div class="mbox${b.id === selId ? ' sel' : ''}" tabindex="0" data-id="${b.id}" role="button" aria-label="Move watermark ${esc(label)}. Arrow keys nudge." style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%"></div>`;
+    }).join('');
+  }
+  let drag = null;
+  const SNAP_PX = 8;
+  function snap(v, targets, pxPerUnit, off) {
+    // v is the box's left/top edge (fraction); off shifts it to the edge/center being compared
+    let best = null;
+    for (const t of targets) { const d = Math.abs(v + off - t) * pxPerUnit; if (d <= SNAP_PX && (!best || d < best.d)) best = { d, t }; }
+    return best ? { value: best.t - off, at: best.t } : null;
+  }
+  function guides(list) {
+    $('boxes').querySelectorAll('.guide').forEach((g) => g.remove());
+    for (const g of list) { const d = document.createElement('div'); d.className = 'guide ' + g.axis; d.style[g.axis === 'v' ? 'left' : 'top'] = g.at * 100 + '%'; $('boxes').appendChild(d); }
+  }
+  function commitCenter(w, cx, cy) {
+    setOverride(w, { x: +cx.toFixed(4), y: +cy.toFixed(4) });
+    $('style').value = '';
+    renderCustomControls(); renderGrid(); renderImages(); persist(); schedulePreview();
+  }
+  $('boxes').addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.mbox'); if (!el) return;
+    const i = state.wms.findIndex((w) => w.id === el.dataset.id);
+    if (i < 0) return;
+    if (state.sel !== i) { state.sel = i; renderList(); loadControls(); renderBoxes(); return; }
+    const b = state.boxes.find((x) => x.id === el.dataset.id);
+    const rect = $('pwrap').getBoundingClientRect();
+    drag = { el, w: state.wms[i], b, sx: e.clientX, sy: e.clientY, rect, x: b.x, y: b.y, moved: false };
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  $('boxes').addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const { b, rect, w } = drag;
+    drag.moved = drag.moved || Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 2;
+    let x = Math.min(1 - b.w, Math.max(0, drag.x + (e.clientX - drag.sx) / rect.width));
+    let y = Math.min(1 - b.h, Math.max(0, drag.y + (e.clientY - drag.sy) / rect.height));
+    const g = [];
+    if (!e.shiftKey) {
+      const mx = w.margin / 100, my = (w.margin / 100) * (rect.width / rect.height);
+      const sx = snap(x, [0.5, mx, 1 - mx], rect.width, b.w / 2) || snap(x, [mx, 1 - mx, 0.5], rect.width, 0) || snap(x, [1 - mx, mx], rect.width, b.w);
+      const sy = snap(y, [0.5, my, 1 - my], rect.height, b.h / 2) || snap(y, [my, 1 - my], rect.height, 0) || snap(y, [1 - my, my], rect.height, b.h);
+      if (sx) { x = Math.min(1 - b.w, Math.max(0, sx.value)); g.push({ axis: 'v', at: sx.at }); }
+      if (sy) { y = Math.min(1 - b.h, Math.max(0, sy.value)); g.push({ axis: 'h', at: sy.at }); }
+    }
+    drag.cur = { x, y };
+    Object.assign(drag.el.style, { left: x * 100 + '%', top: y * 100 + '%' });
+    guides(g);
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const d = drag; drag = null; guides([]);
+    if (d.moved && d.cur) commitCenter(d.w, d.cur.x + d.b.w / 2, d.cur.y + d.b.h / 2);
+  };
+  $('boxes').addEventListener('pointerup', endDrag);
+  $('boxes').addEventListener('pointercancel', endDrag);
+  $('boxes').addEventListener('keydown', (e) => {
+    const el = e.target.closest('.mbox'); if (!el || !e.key.startsWith('Arrow')) return;
+    const w = state.wms.find((x) => x.id === el.dataset.id), b = state.boxes.find((x) => x.id === el.dataset.id);
+    if (!w || !b) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 0.02 : 0.005;
+    let cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    if (e.key === 'ArrowLeft') cx -= step; else if (e.key === 'ArrowRight') cx += step;
+    else if (e.key === 'ArrowUp') cy -= step; else if (e.key === 'ArrowDown') cy += step;
+    cx = Math.min(1 - b.w / 2, Math.max(b.w / 2, cx)); cy = Math.min(1 - b.h / 2, Math.max(b.h / 2, cy));
+    b.x = cx - b.w / 2; b.y = cy - b.h / 2; // keep following keystrokes before the re-render lands
+    Object.assign(el.style, { left: b.x * 100 + '%', top: b.y * 100 + '%' });
+    commitCenter(w, cx, cy);
+    setTimeout(() => { const n = $('boxes').querySelector(`.mbox[data-id="${w.id}"]`); if (n) n.focus(); }, 250);
+  });
+  window.addEventListener('resize', fitPreview);
+
+  function renderCustomControls() {
+    const w = sel(); const row = $('customRow');
+    if (!w) { row.hidden = true; return; }
+    row.hidden = false;
+    const active = !!effectiveCustom(w);
+    const photoOverride = overrideFor(w) !== undefined;
+    $('customNote').textContent = w.tile.enabled ? 'Tiled marks cover the whole photo, so they cannot be dragged. Turn off Tile to place this mark by hand.'
+      : active ? (photoOverride ? 'Custom position on this photo only.' : 'Custom position on every photo without its own.')
+      : 'Drag the mark on the photo to place it, or use the arrow keys when it is focused.';
+    $('resetPhoto').disabled = !photoOverride;
+    $('applyAll').disabled = !active || w.tile.enabled;
+    $('resetAll').disabled = !w.custom && !Object.values(state.overrides).some((m) => m && m[w.id] !== undefined);
   }
 
   /* ---------- watermarks ---------- */
@@ -71,7 +186,7 @@
   }
   function renderGrid() {
     const w = sel();
-    $('grid9').innerHTML = Array.from({ length: 9 }, (_, i) => `<button type="button" class="cell" data-p="${i}" aria-pressed="${w.position === i}" aria-label="Position ${i + 1}"></button>`).join('');
+    $('grid9').innerHTML = Array.from({ length: 9 }, (_, i) => `<button type="button" class="cell" data-p="${i}" aria-pressed="${!effectiveCustom(w) && w.position === i}" aria-label="Position ${i + 1}"></button>`).join('');
   }
   function loadControls() {
     const w = sel();
@@ -87,7 +202,7 @@
     $('tbold').checked = w.bold; $('titalic').checked = w.italic; $('tshadow').checked = w.shadow; $('tauto').checked = w.autoContrast;
     $('recolorOn').checked = w.recolor.enabled; $('recolor').value = w.recolor.color; $('tileOn').checked = w.tile.enabled;
     $('style').value = '';
-    renderGrid(); showTips();
+    renderGrid(); renderCustomControls(); showTips();
   }
   function showTips() {
     const w = sel();
@@ -102,7 +217,7 @@
   function addWatermark(type, overrides) {
     state.wms.push(newWatermark(type, overrides));
     state.sel = state.wms.length - 1;
-    renderList(); loadControls(); persist(); schedulePreview(); updateExportEnabled();
+    renderList(); loadControls(); renderBoxes(); persist(); schedulePreview(); updateExportEnabled();
   }
 
   /* ---------- presets ---------- */
@@ -113,6 +228,7 @@
     state.wms = list.map(normalizeWatermark);
     state.sel = state.wms.length ? 0 : -1;
     renderList(); if (sel()) loadControls();
+    renderBoxes();
     persist(); schedulePreview(); updateExportEnabled();
   }
 
@@ -128,7 +244,7 @@
     state.exporting = true; updateExportEnabled();
     $('cancel').hidden = false; $('prog').style.width = '0'; showErrors([]);
     $('ptxt').textContent = `0 of ${state.images.length}`;
-    const res = await window.api.startExport({ files: state.images, watermarks: state.wms, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked });
+    const res = await window.api.startExport({ files: state.images, watermarks: state.wms, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, overrides: state.overrides });
     state.exporting = false; $('cancel').hidden = true; updateExportEnabled();
     const bad = res.filter((r) => !r.ok);
     $('ptxt').textContent = `Done. ${res.length - bad.length} saved, ${bad.length} failed`;
@@ -138,7 +254,7 @@
   let persistTimer = 0;
   function persist() {
     clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => window.api.setState({ watermarks: state.wms, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, theme: document.documentElement.dataset.theme || '' }), 300);
+    persistTimer = setTimeout(() => window.api.setState({ watermarks: state.wms, overrides: state.overrides, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, theme: document.documentElement.dataset.theme || '' }), 300);
   }
 
   /* ---------- wiring ---------- */
@@ -155,16 +271,33 @@
     $('browseWm').onclick = async () => { const f = await window.api.pickWatermark(); if (f && sel()) { sel().file = f; $('wfile').textContent = baseName(f); changed(); } };
     $('wmlist').addEventListener('click', (e) => {
       const t = e.target;
-      if (t.dataset.del != null) { state.wms.splice(+t.dataset.del, 1); state.sel = Math.min(state.sel, state.wms.length - 1); renderList(); if (sel()) loadControls(); persist(); schedulePreview(); updateExportEnabled(); return; }
+      if (t.dataset.del != null) { state.wms.splice(+t.dataset.del, 1); state.sel = Math.min(state.sel, state.wms.length - 1); renderList(); if (sel()) loadControls(); renderBoxes(); persist(); schedulePreview(); updateExportEnabled(); return; }
       if (t.dataset.up != null) { const i = +t.dataset.up; if (i > 0) { [state.wms[i - 1], state.wms[i]] = [state.wms[i], state.wms[i - 1]]; state.sel = i - 1; renderList(); persist(); schedulePreview(); } return; }
       if (t.dataset.on != null) { state.wms[+t.dataset.on].enabled = t.checked; changed({ keepStyle: true }); return; }
-      const li = t.closest('li'); if (li) { state.sel = +li.dataset.i; renderList(); loadControls(); }
+      const li = t.closest('li'); if (li) { state.sel = +li.dataset.i; renderList(); loadControls(); renderBoxes(); }
     });
-    $('grid9').addEventListener('click', (e) => { const p = e.target.dataset.p; if (p == null) return; sel().position = +p; renderGrid(); changed(); });
+    $('grid9').addEventListener('click', (e) => {
+      const p = e.target.dataset.p; if (p == null) return;
+      const w = sel(); w.position = +p;
+      setOverride(w, w.custom ? false : undefined); // back to the preset position on this photo
+      renderGrid(); renderCustomControls(); renderImages(); changed();
+    });
+    $('resetPhoto').onclick = () => { setOverride(sel(), undefined); renderCustomControls(); renderGrid(); renderImages(); persist(); schedulePreview(); };
+    $('applyAll').onclick = () => {
+      const w = sel(), c = effectiveCustom(w); if (!c) return;
+      w.custom = { ...c };
+      for (const f of Object.keys(state.overrides)) { delete state.overrides[f][w.id]; if (!Object.keys(state.overrides[f]).length) delete state.overrides[f]; }
+      renderCustomControls(); renderImages(); persist(); schedulePreview();
+    };
+    $('resetAll').onclick = () => {
+      const w = sel(); w.custom = null;
+      for (const f of Object.keys(state.overrides)) { delete state.overrides[f][w.id]; if (!Object.keys(state.overrides[f]).length) delete state.overrides[f]; }
+      renderCustomControls(); renderGrid(); renderImages(); persist(); schedulePreview();
+    };
 
     for (const k of Object.keys(RANGES)) $(k).addEventListener('input', function () { sel()[k] = +this.value; $('o-' + k).textContent = this.value + RANGES[k]; changed(); });
     $('gap').addEventListener('input', function () { sel().tile.gap = +this.value; $('o-gap').textContent = this.value + '%'; changed(); });
-    $('tileOn').onchange = function () { sel().tile.enabled = this.checked; changed(); };
+    $('tileOn').onchange = function () { sel().tile.enabled = this.checked; renderCustomControls(); changed(); };
     $('recolorOn').onchange = function () { sel().recolor.enabled = this.checked; changed(); };
     $('recolor').oninput = function () { sel().recolor.color = this.value; sel().recolor.enabled = true; $('recolorOn').checked = true; changed(); };
     [['ttext', 'text', 'value'], ['tfont', 'font', 'value'], ['tcolor', 'color', 'value'], ['tbold', 'bold', 'checked'], ['titalic', 'italic', 'checked'], ['tshadow', 'shadow', 'checked'], ['tauto', 'autoContrast', 'checked']]
@@ -216,12 +349,13 @@
     const saved = await window.api.getState();
     state.presets = await window.api.presets.list(); renderPresets('');
     if (saved.theme) document.documentElement.dataset.theme = saved.theme;
+    state.overrides = saved.overrides || {};
     if (saved.outDir) $('out').value = saved.outDir;
     if (saved.suffix != null) $('suffix').value = saved.suffix;
     if (saved.keepMetadata === false) $('meta').checked = false;
     useWatermarks(saved.watermarks && saved.watermarks.length ? saved.watermarks : [newWatermark('text', { text: '© Your name' })]);
     renderImages();
   }
-  window.__add = addImages; window.__addMark = addWatermark; window.__refresh = updateExportEnabled; // test hooks
+  window.__add = addImages; window.__addMark = addWatermark; window.__refresh = updateExportEnabled; window.__state = state; // test hooks
   init();
 })();

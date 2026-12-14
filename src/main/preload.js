@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   pickWatermark: () => ipcRenderer.invoke('pick:watermark'),
   pickOutput: () => ipcRenderer.invoke('pick:output'),
   inspect: (file) => ipcRenderer.invoke('file:inspect', file),
-  preview: (file, watermarks) => ipcRenderer.invoke('preview', file, watermarks),
+  preview: (file, watermarks, overrides) => ipcRenderer.invoke('preview', file, watermarks, overrides),
   startExport: (payload) => ipcRenderer.invoke('export:start', payload),
   cancelExport: () => ipcRenderer.invoke('export:cancel'),
   onProgress: (cb) => ipcRenderer.on('export:progress', (_e, p) => cb(p)),

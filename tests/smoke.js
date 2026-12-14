@@ -18,9 +18,24 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   await win.waitForSelector('#wmlist li');
 
   await win.evaluate(async (d) => window.__add(await window.api.collect([d])), photos);
-  await win.waitForFunction(() => !document.getElementById('preview').hidden);
+  await win.waitForFunction(() => !document.getElementById('pwrap').hidden);
   // add an image watermark and a tiled text watermark through the app's own flow
-  await win.evaluate((f) => window.__addMark('image', { file: f }), logo);
+  await win.evaluate((f) => window.__addMark('image', { file: f, opacity: 100 }), logo);
+  // drag the logo to a custom spot on the first photo (25% across, 40% down)
+  await win.waitForFunction(() => document.querySelectorAll('.mbox').length === 2 && !!document.querySelector('.mbox.sel'));
+  const mb = await win.locator('.mbox.sel').boundingBox();
+  const wrap = await win.locator('#pwrap').boundingBox();
+  await win.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(wrap.x + wrap.width * 0.25, wrap.y + wrap.height * 0.4, { steps: 8 });
+  await win.mouse.up();
+  await win.waitForFunction(() => document.getElementById('resetPhoto').disabled === false);
+  await win.waitForTimeout(600);
+  const moved = await win.locator('.mbox.sel').boundingBox();
+  const wrap2 = await win.locator('#pwrap').boundingBox();
+  const cx = (moved.x + moved.width / 2 - wrap2.x) / wrap2.width, cy = (moved.y + moved.height / 2 - wrap2.y) / wrap2.height;
+  if (Math.abs(cx - 0.25) > 0.02 || Math.abs(cy - 0.4) > 0.02) throw new Error(`box not at drag target: ${cx.toFixed(3)},${cy.toFixed(3)}`);
+  await win.screenshot({ path: process.env.SHOT2 || path.join(dir, 'shot-drag.png') });
   await win.click('#addText');
   await win.fill('#ttext', 'Sample Studio');
   await win.selectOption('#style', 'tile');
@@ -34,6 +49,11 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   const files = fs.readdirSync(out).sort();
   if (files.length !== 3) throw new Error('expected 3 outputs, got ' + files);
   for (const f of files) { const m = await sharp(path.join(out, f)).metadata(); if (m.width !== 1600 || m.height !== 1000) throw new Error('size changed ' + f); }
+  const white = async (f, x, y) => { const { data, info } = await sharp(path.join(out, f)).raw().toBuffer({ resolveWithObject: true }); const i = (y * info.width + x) * info.channels; return data[i] > 215 && data[i + 1] > 215 && data[i + 2] > 215; };
+  if (!(await white('IMG_1_wm.jpg', 400, 400))) throw new Error('IMG_1: logo not at dragged position');
+  if (await white('IMG_1_wm.jpg', 1424, 901)) throw new Error('IMG_1: logo still in the corner');
+  if (!(await white('IMG_2_wm.jpg', 1424, 901))) throw new Error('IMG_2: logo should stay at the preset corner');
+  if (await white('IMG_2_wm.jpg', 400, 400)) throw new Error('IMG_2: drag leaked to another photo');
   if (errs.length) throw new Error('page errors: ' + errs);
   await app.close();
   console.log('SMOKE OK', files.join(','));

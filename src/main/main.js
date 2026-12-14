@@ -44,12 +44,12 @@ function setupIpc() {
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('file:inspect', (_e, f) => core.inspect(f).catch((err) => ({ file: f, error: String(err.message || err) })));
-  ipcMain.handle('preview', async (_e, f, wms) => {
-    try { return await core.renderPreview(f, wms); } catch (err) { return { error: String(err.message || err) }; }
+  ipcMain.handle('preview', async (_e, f, wms, overrides) => {
+    try { return await core.renderPreview(f, wms, overrides); } catch (err) { return { error: String(err.message || err) }; }
   });
-  ipcMain.handle('export:start', async (_e, { files, watermarks, outDir, suffix, keepMetadata }) => {
+  ipcMain.handle('export:start', async (_e, { files, watermarks, outDir, suffix, keepMetadata, overrides }) => {
     cancelFlag = false;
-    return core.exportBatch(files, watermarks, { outDir, suffix, keepMetadata, concurrency: 2 },
+    return core.exportBatch(files, watermarks, { outDir, suffix, keepMetadata, overrides, concurrency: 2 },
       (p) => win && win.webContents.send('export:progress', p), () => cancelFlag);
   });
   ipcMain.handle('export:cancel', () => { cancelFlag = true; });

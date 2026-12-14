@@ -27,7 +27,7 @@
   <div class="stage">
     <div class="stagebox" id="stagebox">
       <div class="empty" id="empty">Drop photos or a folder here, or use Add files. Then add a watermark on the right.</div>
-      <img id="preview" alt="Preview with watermarks" hidden>
+      <div class="pwrap" id="pwrap" hidden><img id="preview" alt="Preview with watermarks" draggable="false"><div class="boxes" id="boxes"></div></div>
       <span class="busy" id="busy" hidden>Rendering</span>
     </div>
     <div class="statusbar"><span id="sFile">No image</span><span id="sDim"></span><span id="sFmt"></span><span>Preview is scaled to fit. Export uses full resolution.</span></div>
@@ -48,7 +48,11 @@
         <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tshadow"> Soft shadow for legibility</label>
         <label class="pill" style="grid-column:1/3"><input type="checkbox" id="tauto"> Auto contrast: white or black per photo</label>
       </div>
-      <div class="posrow"><div><div class="note" style="margin-bottom:4px">Position</div><div class="grid9" id="grid9"></div></div><div class="note">Anchor sets where margin and offset start from.</div></div>
+      <div class="posrow"><div><div class="note" style="margin-bottom:4px">Position</div><div class="grid9" id="grid9"></div></div><div class="note">Anchor sets where margin and offset start from. Or drag the mark on the photo.</div></div>
+      <div id="customRow" class="customRow">
+        <div class="note" id="customNote"></div>
+        <div class="row" style="padding:0;flex-wrap:wrap"><button type="button" id="resetPhoto">Reset this photo</button><button type="button" id="applyAll">Apply to all photos</button><button type="button" id="resetAll">Reset all photos</button></div>
+      </div>
       <div class="field"><label for="margin">Margin</label><input id="margin" type="range" min="0" max="15" step="0.5"><output id="o-margin"></output></div>
       <div class="field"><label for="offsetX">Offset X</label><input id="offsetX" type="range" min="-20" max="20" step="0.5"><output id="o-offsetX"></output></div>
       <div class="field"><label for="offsetY">Offset Y</label><input id="offsetY" type="range" min="-20" max="20" step="0.5"><output id="o-offsetY"></output></div>

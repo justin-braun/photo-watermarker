@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 const { buildLayers } = require('./watermark');
+const { resolveForFile } = require('./config');
 const { readJpegInfo } = require('./jpegInfo');
 
 const EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.heic', '.heif']);
@@ -28,15 +29,16 @@ async function loadBase(file, maxWidth) {
 }
 
 /** Returns a JPEG data URL of the photo with watermarks applied, for the live preview. */
-async function renderPreview(file, watermarks, maxWidth = 1400) {
+async function renderPreview(file, watermarks, overrides = null, maxWidth = 1400) {
   const base = await loadBase(file, maxWidth);
-  const layers = await buildLayers(base, watermarks);
+  const out = {};
+  const layers = await buildLayers(base, resolveForFile(watermarks, overrides, file), out);
   const buf = await sharp(base.data, { raw: { width: base.width, height: base.height, channels: 4 } })
     .composite(layers)
     .removeAlpha()
     .jpeg({ quality: 88 })
     .toBuffer();
-  return { dataUrl: 'data:image/jpeg;base64,' + buf.toString('base64'), width: base.width, height: base.height };
+  return { dataUrl: 'data:image/jpeg;base64,' + buf.toString('base64'), width: base.width, height: base.height, boxes: out.boxes };
 }
 
 /** Facts about a source file shown in the UI and used to match export settings. */
@@ -88,7 +90,7 @@ function outputPath(file, outDir, suffix, forcedExt) {
 /** Watermarks one file at full resolution and writes it next to the chosen output dir. */
 async function exportOne(file, watermarks, opts) {
   const base = await loadBase(file);
-  const layers = await buildLayers(base, watermarks);
+  const layers = await buildLayers(base, resolveForFile(watermarks, opts.overrides, file));
   await fs.promises.mkdir(opts.outDir, { recursive: true });
 
   let pipe, enc, ext, hasAlpha;

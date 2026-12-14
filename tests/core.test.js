@@ -6,7 +6,7 @@ const fs = require('fs');
 const sharp = require('sharp');
 const { tmp, makePhoto, makeLogo } = require('./helpers');
 const { readJpegInfo } = require('../src/core/jpegInfo');
-const { newWatermark, normalizeWatermark, adviceFor, STYLES } = require('../src/core/config');
+const { newWatermark, normalizeWatermark, adviceFor, resolveForFile, STYLES } = require('../src/core/config');
 const { placeMark, applyOpacity } = require('../src/core/watermark');
 const { exportOne, exportBatch, collectImages, renderPreview } = require('../src/core/render');
 
@@ -135,7 +135,7 @@ test('preview returns a downscaled JPEG data URL', async () => {
   const dir = tmp();
   const src = path.join(dir, 'p.jpg');
   await (await makePhoto(3000, 2000)).jpeg().toFile(src);
-  const p = await renderPreview(src, [], 800);
+  const p = await renderPreview(src, [], null, 800);
   assert.strictEqual(p.width, 800);
   assert.ok(p.dataUrl.startsWith('data:image/jpeg;base64,'));
 });
@@ -146,4 +146,53 @@ test('low-quality sources are re-saved at the minimum floor, not lower', async (
   await (await makePhoto(600, 400)).jpeg({ quality: 60 }).toFile(src);
   const r = await exportOne(src, [], { outDir: dir, suffix: '_f', minJpegQuality: 85 });
   assert.ok(readJpegInfo(fs.readFileSync(r.output)).quality >= 84);
+});
+
+test('custom position centers the mark and is clamped inside the photo', () => {
+  const at = (x, y) => placeMark(normalizeWatermark({ custom: { x, y } }), 100, 50, 1000, 800);
+  assert.deepStrictEqual(at(0.5, 0.5), { left: 450, top: 375 });
+  assert.deepStrictEqual(at(0, 0), { left: 0, top: 0 });           // left/top edge
+  assert.deepStrictEqual(at(1, 1), { left: 900, top: 750 });       // right/bottom edge
+  assert.deepStrictEqual(at(0.01, 0.99), { left: 0, top: 750 });   // would cross two edges
+  assert.deepStrictEqual(placeMark(normalizeWatermark({ custom: { x: 0.5, y: 0.5 } }), 2000, 50, 1000, 800), { left: 0, top: 375 }); // wider than photo
+});
+
+test('normalizeWatermark clamps custom coordinates and drops bad ones', () => {
+  assert.deepStrictEqual(normalizeWatermark({ custom: { x: 3, y: -1 } }).custom, { x: 1, y: 0 });
+  assert.strictEqual(normalizeWatermark({ custom: { x: 'a', y: 0.5 } }).custom, null);
+  assert.strictEqual(normalizeWatermark({}).custom, null);
+});
+
+test('resolveForFile: per-photo override beats the watermark default; false forces the preset', () => {
+  const a = { id: 'a', custom: { x: 0.2, y: 0.2 } };
+  const b = { id: 'b', custom: null };
+  const ov = { '/p/1.jpg': { a: { x: 0.9, y: 0.9 }, b: { x: 0.1, y: 0.1 } }, '/p/2.jpg': { a: false } };
+  assert.deepStrictEqual(resolveForFile([a, b], ov, '/p/1.jpg').map((w) => w.custom), [{ x: 0.9, y: 0.9 }, { x: 0.1, y: 0.1 }]);
+  assert.deepStrictEqual(resolveForFile([a, b], ov, '/p/2.jpg').map((w) => w.custom), [null, null]);
+  assert.deepStrictEqual(resolveForFile([a, b], ov, '/p/3.jpg').map((w) => w.custom), [a.custom, null]);
+  assert.deepStrictEqual(resolveForFile([a], null, '/x').map((w) => w.custom), [a.custom]);
+});
+
+test('export honors a dragged position; preview boxes match; tiled marks have no box', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'drag.jpg');
+  await sharp({ create: { width: 1000, height: 600, channels: 3, background: '#000000' } }).jpeg({ quality: 95 }).toFile(src);
+  const logo = await makeLogo(path.join(dir, 'l.png'), 200, 100, '#ffffff');
+  const wm = newWatermark('image', { file: logo, scale: 20, opacity: 100 });
+  const overrides = { [src]: { [wm.id]: { x: 0.25, y: 0.4 } } };
+
+  const r = await exportOne(src, [wm], { outDir: dir, suffix: '_d', overrides });
+  const { data, info } = await sharp(r.output).raw().toBuffer({ resolveWithObject: true });
+  const lum = (x, y) => data[(y * info.width + x) * info.channels];
+  assert.ok(lum(250, 240) > 200, 'mark centered at 25%/40%');
+  assert.ok(lum(900, 560) < 60, 'old corner position is empty');
+
+  const p = await renderPreview(src, [wm], overrides, 500);
+  assert.strictEqual(p.boxes.length, 1);
+  const b = p.boxes[0];
+  assert.strictEqual(b.id, wm.id);
+  assert.ok(Math.abs(b.x + b.w / 2 - 0.25) < 0.01 && Math.abs(b.y + b.h / 2 - 0.4) < 0.01, JSON.stringify(b));
+
+  const tiled = await renderPreview(src, [{ ...wm, tile: { enabled: true, gap: 10 } }], null, 500);
+  assert.strictEqual(tiled.boxes.length, 0);
 });

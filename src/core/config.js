@@ -23,6 +23,7 @@ function newWatermark(type = 'image', overrides = {}) {
     shadow: true,
     autoContrast: false, // pick white/black from the photo under the mark
     recolor: { enabled: false, color: '#ffffff' }, // image watermarks
+    custom: null, // {x, y}: mark center as fractions of the photo (0..1); overrides position/margin/offset
     ...JSON.parse(JSON.stringify(STYLES.corner)),
   };
   if (type === 'text') base.scale = 28;
@@ -49,6 +50,8 @@ function normalizeWatermark(w) {
     shadow: !!o.shadow,
     autoContrast: !!o.autoContrast,
     recolor: { enabled: !!(o.recolor && o.recolor.enabled), color: hex(o.recolor && o.recolor.color, '#ffffff') },
+    custom: o.custom && Number.isFinite(+o.custom.x) && Number.isFinite(+o.custom.y)
+      ? { x: clamp(o.custom.x, 0, 1), y: clamp(o.custom.y, 0, 1) } : null,
     position: Math.round(clamp(o.position, 0, POSITIONS - 1)),
     margin: clamp(o.margin, 0, 30),
     offsetX: clamp(o.offsetX, -50, 50),
@@ -77,6 +80,18 @@ function adviceFor(w) {
   return tips;
 }
 
-const wmConfigApi = { STYLES, newWatermark, normalizeWatermark, adviceFor };
+/**
+ * Applies per-photo placement overrides. overrides[file][watermarkId] is {x,y} (drag position
+ * for that photo), false (force the preset position), or absent (use the watermark's own custom).
+ */
+function resolveForFile(watermarks, overrides, file) {
+  const forFile = (overrides && overrides[file]) || {};
+  return watermarks.map((w) => {
+    const o = forFile[w.id];
+    return o === undefined ? w : { ...w, custom: o || null };
+  });
+}
+
+const wmConfigApi = { STYLES, newWatermark, normalizeWatermark, adviceFor, resolveForFile };
 if (typeof module !== 'undefined' && module.exports) module.exports = wmConfigApi;
 else window.WMConfig = wmConfigApi;
