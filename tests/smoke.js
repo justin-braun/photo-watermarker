@@ -1,7 +1,7 @@
 'use strict';
 // End-to-end smoke test: launches the real Electron app and exports through the UI.
 // Run on Linux with: xvfb-run -a node tests/smoke.js
-const { _electron: electron } = require('playwright');
+const { _electron: electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
