@@ -4,19 +4,24 @@
   const $ = (id) => document.getElementById(id);
   const baseName = (p) => p.split(/[\\/]/).pop();
 
-  const state = { images: [], current: -1, wms: [], sel: -1, presets: {}, exporting: false, overrides: {}, boxes: [], imgSize: null };
+  const state = { images: [], current: -1, wms: [], sel: -1, presets: {}, exporting: false, overrides: {}, boxes: [], imgSize: null, mode: 'watermark', social: window.SocialConfig.normalizeSocial(), focus: {}, photoStyles: {} };
+  let social = null; // Social mode panel, created in init
   const RANGES = { margin: '%', offsetX: '%', offsetY: '%', scale: '%', rotation: '°', opacity: '%' };
 
   const sel = () => state.wms[state.sel];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- images ---------- */
+  /** Marks photos that differ from the rest: own post settings, or own watermark position. */
+  function dotFor(f) {
+    const label = state.mode === 'social' ? state.photoStyles[f] && 'Own post settings' : hasCustom(f) && 'Custom watermark position';
+    return label ? `<span class="dot" title="${label}" aria-label="${label}">\u25cf</span>` : '';
+  }
   function renderImages() {
     $('count').textContent = state.images.length || '';
     $('imgs').innerHTML = state.images.map((f, i) =>
-      `<li role="option" tabindex="0" aria-selected="${i === state.current}" data-i="${i}" title="${esc(f)}"><span><span class="nm">${esc(baseName(f))}${hasCustom(f) ? '<span class="dot" title="Custom watermark position" aria-label="Custom position">\u25cf</span>' : ''}</span></span></li>`).join('');
+      `<li role="option" tabindex="0" aria-selected="${i === state.current}" data-i="${i}" title="${esc(f)}"><span><span class="nm">${esc(baseName(f))}${dotFor(f)}</span></span></li>`).join('');
     const n = state.images.length;
-    $('export').textContent = n ? `Export ${n} image${n === 1 ? '' : 's'}` : 'Export';
     $('empty').hidden = n > 0;
     updateExportEnabled();
   }
@@ -30,7 +35,7 @@
   async function selectImage(i) {
     state.current = i;
     renderImages();
-    if (i < 0) { $('pwrap').hidden = true; $('empty').hidden = false; $('sFile').textContent = 'No image'; $('sDim').textContent = ''; $('sFmt').textContent = ''; return; }
+    if (i < 0) { if (social) social.clear(); $('pwrap').hidden = true; $('empty').hidden = false; $('sFile').textContent = 'No image'; $('sDim').textContent = ''; $('sFmt').textContent = ''; return; }
     const f = state.images[i];
     $('sFile').textContent = baseName(f);
     const info = await window.api.inspect(f);
@@ -64,15 +69,17 @@
   async function runPreview() {
     const file = state.images[state.current];
     if (!file) return;
-    const r = await window.api.preview(file, state.wms, state.overrides);
-    if (state.images[state.current] !== file) return;
+    const mode = state.mode;
+    const r = mode === 'social' ? await social.preview(file) : await window.api.preview(file, state.wms, state.overrides);
+    if (!r || state.images[state.current] !== file || state.mode !== mode) return;
     if (r.error) { showErrors([`Preview failed: ${r.error}`]); return; }
     showErrors([]);
     state.imgSize = { w: r.width, h: r.height };
-    state.boxes = r.boxes || [];
     $('preview').src = r.dataUrl;
     $('pwrap').hidden = false;
     fitPreview();
+    if (mode === 'social') return;
+    state.boxes = r.boxes || [];
     renderBoxes();
   }
 
@@ -232,6 +239,7 @@
     if (fonts.length) {
       $('tfont').replaceChildren(...fonts.map((f) => new Option(f, f)));
       if (sel()) showFont(sel().font);
+      social.fonts(fonts);
     }
     window.__fontsReady = true; // test hook
   }
@@ -282,6 +290,13 @@
 
   /* ---------- export ---------- */
   function updateExportEnabled() {
+    const n = state.images.length, inSocial = state.mode === 'social' && social;
+    $('export').textContent = !n ? 'Export' : inSocial ? `Export ${n} for ${social.platformLabel()}` : `Export ${n} image${n === 1 ? '' : 's'}`;
+    if (inSocial) {
+      $('export').disabled = state.exporting || !n || !$('out').value;
+      $('export').title = $('export').disabled && !state.exporting ? (!n ? 'Add photos first' : 'Choose an output folder') : '';
+      return;
+    }
     const hasMarks = state.wms.some((w) => w.enabled && (w.type === 'text' ? w.text.trim() : w.file));
     $('export').disabled = state.exporting || !state.images.length || !$('out').value || !hasMarks;
     $('export').title = $('export').disabled && !state.exporting
@@ -292,17 +307,36 @@
     state.exporting = true; updateExportEnabled();
     $('cancel').hidden = false; $('prog').style.width = '0'; showErrors([]);
     $('ptxt').textContent = `0 of ${state.images.length}`;
-    const res = await window.api.startExport({ files: state.images, watermarks: state.wms, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, overrides: state.overrides });
+    const common = { files: state.images, watermarks: state.wms, outDir: $('out').value, overrides: state.overrides };
+    const res = state.mode === 'social'
+      ? await window.api.social.export({ ...common, social: state.social, focus: state.focus, photoStyles: state.photoStyles })
+      : await window.api.startExport({ ...common, suffix: $('suffix').value, keepMetadata: $('meta').checked });
     state.exporting = false; $('cancel').hidden = true; updateExportEnabled();
+    if (res.canceled) { $('ptxt').textContent = 'Export canceled'; return; }
     const bad = res.filter((r) => !r.ok);
     $('ptxt').textContent = `Done. ${res.length - bad.length} saved, ${bad.length} failed`;
-    showErrors(bad.map((r) => `${baseName(r.input)}: ${r.error}`));
+    showErrors([...bad.map((r) => `${baseName(r.input)}: ${r.error}`), ...res.flatMap((r) => r.warnings || [])]);
+  }
+
+  /* ---------- modes ---------- */
+  function setMode(mode) {
+    state.mode = mode === 'social' ? 'social' : 'watermark';
+    const inSocial = state.mode === 'social';
+    document.body.dataset.mode = state.mode;
+    $('modeWatermark').setAttribute('aria-pressed', !inSocial);
+    $('modeSocial').setAttribute('aria-pressed', inSocial);
+    $('socialPanel').hidden = !inSocial;
+    $('wmPanel').hidden = inSocial;
+    showErrors([]);
+    if (!state.exporting) { $('ptxt').textContent = 'Ready'; $('prog').style.width = '0'; }
+    if (inSocial) social.load();
+    renderImages(); persist(); schedulePreview();
   }
 
   let persistTimer = 0;
   function persist() {
     clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => window.api.setState({ watermarks: state.wms, overrides: state.overrides, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, theme: document.documentElement.dataset.theme || '' }), 300);
+    persistTimer = setTimeout(() => window.api.setState({ watermarks: state.wms, overrides: state.overrides, mode: state.mode, social: state.social, focus: state.focus, photoStyles: state.photoStyles, outDir: $('out').value, suffix: $('suffix').value, keepMetadata: $('meta').checked, theme: document.documentElement.dataset.theme || '' }), 300);
   }
 
   /* ---------- wiring ---------- */
@@ -314,6 +348,8 @@
     $('imgs').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) selectImage(+li.dataset.i); });
     $('imgs').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const li = e.target.closest('li'); if (li) { e.preventDefault(); selectImage(+li.dataset.i); } } });
 
+    $('modeWatermark').onclick = () => setMode('watermark');
+    $('modeSocial').onclick = () => setMode('social');
     $('addImage').onclick = async () => { const f = await window.api.pickWatermark(); if (f) addWatermark('image', { file: f }); };
     $('addText').onclick = () => addWatermark('text', { text: 'Your name', font: 'Georgia', bold: false });
     $('browseWm').onclick = async () => { const f = await window.api.pickWatermark(); if (f && sel()) { sel().file = f; $('wfile').textContent = baseName(f); changed(); } };
@@ -408,6 +444,12 @@
     if (saved.suffix != null) $('suffix').value = saved.suffix;
     if (saved.keepMetadata === false) $('meta').checked = false;
     useWatermarks(saved.watermarks && saved.watermarks.length ? saved.watermarks : [newWatermark('text', { text: '© Your name' })]);
+    state.social = window.SocialConfig.normalizeSocial(saved.social);
+    state.focus = saved.focus || {};
+    state.photoStyles = saved.photoStyles || {};
+    social = window.createSocial({ state, $, persist, schedulePreview, selectImage, renderImages, updateExport: updateExportEnabled });
+    social.load();
+    setMode(saved.mode);
     renderImages();
     loadFonts();
   }

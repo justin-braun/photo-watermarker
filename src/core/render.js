@@ -97,6 +97,27 @@ function outputPath(file, outDir, suffix, forcedExt) {
   return out;
 }
 
+const pathKey = (p) => path.resolve(p).toLowerCase();
+
+/**
+ * The name to write: `out`, or "name (2).ext" and so on if this batch already uses it (two photos
+ * with one name, or an original), or if it exists on disk and opts.keepBoth is set.
+ */
+function claimPath(out, opts) {
+  const claimed = opts.claimed || new Set();
+  const { dir, name, ext } = path.parse(out);
+  let next = out;
+  for (let n = 2; claimed.has(pathKey(next)) || (opts.keepBoth && fs.existsSync(next)); n++) next = path.join(dir, `${name} (${n})${ext}`);
+  claimed.add(pathKey(next));
+  return next;
+}
+
+/** Outputs of a watermark export that are already on disk. */
+function existingOutputs(files, opts) {
+  const suffix = opts.suffix == null ? '_wm' : opts.suffix;
+  return files.map((f) => outputPath(f, opts.outDir, suffix, isHeic(f) ? '.jpg' : null)).filter((p) => fs.existsSync(p));
+}
+
 /** Watermarks one file at full resolution and writes it next to the chosen output dir. */
 async function exportOne(file, watermarks, opts) {
   const base = await loadBase(file);
@@ -120,7 +141,7 @@ async function exportOne(file, watermarks, opts) {
   pipe = pipe.composite(layers);
   if (!hasAlpha && enc.desc.startsWith('JPEG')) pipe = pipe.removeAlpha();
   ext = enc.ext;
-  const out = outputPath(file, opts.outDir, opts.suffix == null ? '_wm' : opts.suffix, ext);
+  const out = claimPath(outputPath(file, opts.outDir, opts.suffix == null ? '_wm' : opts.suffix, ext), opts);
   await enc.apply(pipe).toFile(out);
   return { input: file, output: out, encoder: enc.desc };
 }
@@ -142,15 +163,16 @@ async function collectImages(paths, recursive = false) {
   return [...new Set(found)];
 }
 
-/** Runs exportOne over files with limited concurrency; reports progress, never throws per file. */
-async function exportBatch(files, watermarks, opts, onProgress = () => {}, shouldCancel = () => false) {
+/** Runs `one` (exportOne unless given) over files with limited concurrency; reports progress, never throws per file. */
+async function exportBatch(files, watermarks, opts, onProgress = () => {}, shouldCancel = () => false, one = exportOne) {
   const results = [];
   let next = 0, done = 0;
+  opts = { ...opts, claimed: new Set(files.map(pathKey)) }; // no output may replace a photo being exported
   const worker = async () => {
     while (next < files.length && !shouldCancel()) {
       const file = files[next++];
       try {
-        results.push({ ok: true, ...(await exportOne(file, watermarks, opts)) });
+        results.push({ ok: true, ...(await one(file, watermarks, opts)) });
       } catch (err) {
         results.push({ ok: false, input: file, error: String(err && err.message || err) });
       }
@@ -161,4 +183,4 @@ async function exportBatch(files, watermarks, opts, onProgress = () => {}, shoul
   return results;
 }
 
-module.exports = { renderPreview, inspect, exportOne, exportBatch, collectImages, isSupported, loadBase };
+module.exports = { renderPreview, inspect, exportOne, exportBatch, collectImages, isSupported, loadBase, previewBase, outputPath, claimPath, existingOutputs };
