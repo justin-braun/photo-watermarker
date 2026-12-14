@@ -13,7 +13,7 @@ Desktop app (Windows, macOS Intel and Apple Silicon, Linux) that batch-watermark
   - JPEG is re-saved at the quality and chroma subsampling estimated from the original's quantization tables (never below 85).
   - PNG stays lossless, WebP keeps lossless/lossy mode, TIFF uses LZW.
   - HEIC photos export as high-quality JPEG (q95, 4:4:4) because the image library cannot write HEIC. HEIC metadata is not carried over.
-- Auto-update from GitHub Releases.
+- Auto-update from GitHub Releases (checks at launch; Help > Check for Updates checks on demand).
 
 ## Develop
 ```bash

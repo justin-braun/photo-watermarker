@@ -16,6 +16,15 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   const win = await app.firstWindow();
   const errs = []; win.on('pageerror', (e) => errs.push(e.message));
   await win.waitForSelector('#wmlist li');
+  // Help > Check for Updates exists, and from a non-installed build explains why it can't update
+  const shown = await app.evaluate(async ({ Menu, dialog }) => {
+    const item = Menu.getApplicationMenu().getMenuItemById('check-updates');
+    let text = null;
+    dialog.showMessageBox = async (_w, o) => { text = o.detail; return { response: 0 }; };
+    await item.click();
+    return { label: item.label, text };
+  });
+  if (!/Check for Updates/.test(shown.label) || !/installed copies/.test(shown.text || '')) throw new Error('update menu item: ' + JSON.stringify(shown));
 
   await win.evaluate(async (d) => window.__add(await window.api.collect([d])), photos);
   await win.waitForFunction(() => !document.getElementById('pwrap').hidden);

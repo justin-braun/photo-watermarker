@@ -74,15 +74,53 @@ function setupIpc() {
   });
 }
 
+let updater = null;       // electron-updater instance (packaged builds only)
+let manualCheck = false;  // true while the user asked for a check, so results are shown in dialogs
+let downloadedVersion = null;
+
 function setupUpdater() {
   if (!app.isPackaged) return;
   try {
     const { autoUpdater } = require('electron-updater');
+    updater = autoUpdater;
     autoUpdater.autoDownload = true;
-    autoUpdater.on('update-downloaded', (info) => win && win.webContents.send('update:ready', info.version));
+    autoUpdater.on('update-available', (info) => {
+      if (manualCheck) say('Update available', `Version ${info.version} is available and is downloading now. You will see a Restart and update button when it is ready.`);
+    });
+    autoUpdater.on('update-not-available', () => {
+      if (manualCheck) say('You are up to date', `Photo Watermarker ${app.getVersion()} is the latest version.`);
+      manualCheck = false;
+    });
+    autoUpdater.on('update-downloaded', (info) => {
+      downloadedVersion = info.version;
+      manualCheck = false;
+      win && win.webContents.send('update:ready', info.version);
+    });
+    autoUpdater.on('error', (err) => {
+      if (manualCheck) say('Could not check for updates', `${err && err.message ? err.message : err}\n\nCheck your internet connection and try again.`, 'error');
+      manualCheck = false;
+    });
     installUpdate = () => autoUpdater.quitAndInstall();
     autoUpdater.checkForUpdates().catch(() => {});
   } catch { /* updates are optional */ }
+}
+
+function say(title, message, type = 'info') {
+  return dialog.showMessageBox(win || undefined, { type, title, message: title, detail: message, buttons: ['OK'] });
+}
+
+/** Help > Check for Updates. Reports the result in a dialog. */
+async function checkForUpdatesManually() {
+  if (!updater) {
+    return say('Updates', app.isPackaged ? 'Updates are not available in this build.' : 'Updates are only available in installed copies of the app, not when running from source.');
+  }
+  if (downloadedVersion) {
+    const r = await dialog.showMessageBox(win || undefined, { type: 'info', title: 'Update ready', message: 'Update ready', detail: `Version ${downloadedVersion} has been downloaded. Restart now to install it?`, buttons: ['Restart and update', 'Later'], defaultId: 0, cancelId: 1 });
+    if (r.response === 0) installUpdate();
+    return;
+  }
+  manualCheck = true;
+  try { await updater.checkForUpdates(); } catch { /* the 'error' event reports it */ }
 }
 let installUpdate = () => {};
 ipcMain.handle('update:install', () => installUpdate());
@@ -91,6 +129,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+    { role: 'help', submenu: [{ id: 'check-updates', label: 'Check for Updates\u2026', click: checkForUpdatesManually }] },
   ]));
   setupIpc();
   createWindow();
