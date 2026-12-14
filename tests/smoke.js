@@ -123,6 +123,75 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   if (await white('IMG_1_wm.jpg', 1424, 901)) throw new Error('IMG_1: logo still in the corner');
   if (!(await white('IMG_2_wm.jpg', 1424, 901))) throw new Error('IMG_2: logo should stay at the preset corner');
   if (await white('IMG_2_wm.jpg', 400, 400)) throw new Error('IMG_2: drag leaked to another photo');
+
+  // Social mode: View > Social, frame the landscape photos, and set up portraits
+  await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('modeSocial').click());
+  await win.waitForSelector('#socialPanel', { state: 'visible' });
+  const shot = async (name) => { await win.waitForTimeout(1500); await win.screenshot({ path: path.join(process.env.SHOTDIR || dir, name) }); };
+  const ratio = () => win.evaluate(() => { const i = document.getElementById('preview'); return i.naturalWidth / i.naturalHeight; });
+  await win.waitForFunction(() => { const i = document.getElementById('preview'); return Math.abs(i.naturalWidth / i.naturalHeight - 0.75) < 0.01; });
+  if ((await win.locator('#sStyle').inputValue()) !== 'white') throw new Error('landscape photos should start as Fill, white');
+  if (!/Export 3 for Instagram/.test(await win.locator('#export').textContent())) throw new Error('export label');
+  await win.selectOption('#sSize', '4x5');
+  await shot('social-white.png');
+  await win.selectOption('#sStyle', 'print');
+  await win.fill('#sCaption', 'First snow, December');
+  await shot('social-print.png');
+  await win.selectOption('#sStyle', 'blur');
+  await shot('social-blur.png');
+  // full bleed crops the sides; dragging moves the crop
+  await win.selectOption('#sStyle', 'full');
+  await shot('social-full.png');
+  const pw = await win.locator('#pwrap').boundingBox();
+  const beforePan = await src();
+  await win.mouse.move(pw.x + pw.width / 2, pw.y + pw.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(pw.x + pw.width, pw.y + pw.height / 2, { steps: 6 });
+  await win.mouse.up();
+  await changesFrom(beforePan);
+  const focus = await win.evaluate(() => window.__state.focus[window.__state.images[window.__state.current]]);
+  if (!focus || focus.x > 0.1) throw new Error('drag did not move the crop to the left edge: ' + JSON.stringify(focus));
+  await win.selectOption('#sStyle', 'pano');
+  await shot('social-pano.png');
+  if (Math.abs((await ratio()) - 1.6) > 0.01) throw new Error('two panorama slides should be shown side by side');
+  await win.selectOption('#sStyle', 'white');
+  await win.click('#sLandscape');
+  await win.click('#export');
+  await win.waitForFunction(() => /Done. 3 saved, 0 failed/.test(document.getElementById('ptxt').textContent), null, { timeout: 60000 });
+  const posts = fs.readdirSync(out).filter((f) => f.endsWith('_ig.jpg')).sort();
+  if (posts.length !== 3) throw new Error('expected 3 posts, got ' + posts);
+  for (const f of posts) { const m = await sharp(path.join(out, f)).metadata(); if (m.width !== 1080 || m.height !== 1350 || m.exif) throw new Error('bad post ' + f); }
+  if (!(await white(posts[0], 540, 40))) throw new Error('white fill missing above the landscape photo');
+  // one photo can have its own style; the others keep the shared one
+  await win.click('#imgs li[data-i="1"]');
+  await win.waitForFunction(() => !document.getElementById('sOwn').disabled && window.__state.current === 1);
+  await win.waitForTimeout(800);
+  await win.check('#sOwn');
+  await win.selectOption('#sStyle', 'black');
+  if ((await win.locator('#imgs li[data-i="1"] .dot').count()) !== 1) throw new Error('no dot on the photo with its own settings');
+  await win.click('#imgs li[data-i="0"]');
+  await win.waitForFunction(() => !document.getElementById('sOwn').checked && document.getElementById('sStyle').value === 'white');
+  await win.click('#imgs li[data-i="1"]');
+  await win.waitForFunction(() => document.getElementById('sOwn').checked && document.getElementById('sStyle').value === 'black');
+  await win.uncheck('#sOwn');
+  await win.waitForFunction(() => document.getElementById('sStyle').value === 'white');
+  // exporting again asks first: Cancel writes nothing, Keep both adds numbered copies
+  const answer = (n) => app.evaluate(({ dialog }, r) => { dialog.showMessageBox = async () => ({ response: r }); }, n);
+  const count = () => fs.readdirSync(out).length, had = count();
+  await answer(2);
+  await win.click('#export');
+  await win.waitForFunction(() => document.getElementById('ptxt').textContent === 'Export canceled');
+  if (count() !== had) throw new Error('canceled export wrote files');
+  await answer(1);
+  await win.click('#export');
+  await win.waitForFunction(() => /Done. 3 saved/.test(document.getElementById('ptxt').textContent), null, { timeout: 60000 });
+  if (count() !== had + 3) throw new Error('keep both: ' + fs.readdirSync(out));
+  // the settings and mode come back after a restart
+  await win.waitForTimeout(600);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'ud', 'state.json'), 'utf8'));
+  if (saved.mode !== 'social' || saved.social.size.instagram !== '4x5' || saved.social.landscape.caption !== 'First snow, December') throw new Error('social settings not saved: ' + JSON.stringify(saved.social));
+  await win.click('#modeWatermark');
+  await win.waitForFunction(() => document.querySelectorAll('.mbox').length > 0 && getComputedStyle(document.getElementById('boxes')).display !== 'none');
   if (errs.length) throw new Error('page errors: ' + errs);
   await app.close();
   console.log('SMOKE OK', files.join(','));

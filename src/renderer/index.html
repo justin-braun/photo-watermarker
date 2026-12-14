@@ -10,6 +10,7 @@
 <body>
 <header>
   <h1><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M13 19l8-6M16 19l5-3.5"/></svg></span>Photo Watermarker</h1>
+  <div class="seg" role="group" aria-label="Mode"><button type="button" id="modeWatermark" aria-pressed="true">Watermark</button><button type="button" id="modeSocial" aria-pressed="false">Social</button></div>
   <span class="pill"><label for="preset">Preset</label><select id="preset"><option value="">Unsaved</option></select></span>
   <button type="button" id="presetSave">Save</button><button type="button" id="presetDelete">Delete</button>
   <button type="button" id="presetImport">Import</button><button type="button" id="presetExport">Export JSON</button>
@@ -27,12 +28,37 @@
   <div class="stage">
     <div class="stagebox" id="stagebox">
       <div class="empty" id="empty">Drop photos or a folder here, or use Add files. Then add a watermark on the right.</div>
-      <div class="pwrap" id="pwrap" hidden><img id="preview" alt="Preview with watermarks" draggable="false"><div class="boxes" id="boxes"></div></div>
+      <div class="pwrap" id="pwrap" hidden><img id="preview" alt="Preview with watermarks" draggable="false"><div class="boxes" id="boxes"></div><div class="soverlay" id="soverlay"></div></div>
       <span class="busy" id="busy" hidden>Rendering</span>
     </div>
     <div class="statusbar"><span id="sFile">No image</span><span id="sDim"></span><span id="sFmt"></span><span>Preview is scaled to fit. Export uses full resolution.</span></div>
   </div>
   <section class="insp">
+    <div id="socialPanel" hidden>
+      <h2>Social post</h2>
+      <div class="ctl">
+        <div class="field2"><label for="sPlatform">Platform</label><select id="sPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></div>
+        <div class="field2"><label for="sSize">Post size</label><select id="sSize"></select></div>
+        <div class="field2"><span class="note">Photo type</span><div class="seg" role="group" aria-label="Photo type"><button type="button" id="sPortrait" aria-pressed="true">Portraits</button><button type="button" id="sLandscape" aria-pressed="false">Landscapes</button></div></div>
+        <label class="pill" title="Ticked: the settings below change only the selected photo. Untick to go back to the shared settings."><input type="checkbox" id="sOwn"> Just this photo</label>
+        <div class="field2"><label for="sStyle">Style</label><select id="sStyle"></select></div>
+        <div class="field2" id="sFillRow"><span class="note">Fill</span><div class="swatches" id="sFill" role="group" aria-label="Fill color"><button type="button" data-fill="white" title="White" aria-label="White"></button><button type="button" data-fill="black" title="Black" aria-label="Black"></button><button type="button" data-fill="offwhite" title="Off-white" aria-label="Off-white"></button><button type="button" data-fill="photo" class="auto" title="Color picked from the photo">Auto</button><input type="color" id="sColor" title="Custom color" aria-label="Custom color"></div></div>
+        <div id="sBorderRow"><div class="field"><label for="sBorder">Border</label><input id="sBorder" type="range" min="0" max="15" step="0.5"><output id="o-sBorder"></output></div><div class="row" style="padding:4px 0 0"><button type="button" id="sThin">Thin</button><button type="button" id="sWide">Wide</button></div></div>
+        <label class="pill" id="sCropRow"><input type="checkbox" id="sCrop"> Crop photo to fill its frame</label>
+        <div class="field2" id="sTitleRow"><label for="sTitle">Title</label><input type="text" id="sTitle" placeholder="Silver Lake"></div>
+        <div class="field2" id="sCaptionRow"><label for="sCaption">Caption</label><input type="text" id="sCaption" placeholder="First snow, December"></div>
+        <div class="field2" id="sCreditRow"><label for="sCredit">Your name</label><input type="text" id="sCredit" placeholder="Shown under the camera"></div>
+        <div class="field2" id="sFontRow"><label for="sFont">Font</label><select id="sFont"><option>Georgia</option><option>Arial</option></select></div>
+        <div class="field2" id="sSlidesRow"><label for="sSlides">Slides</label><select id="sSlides"><option value="2">2</option><option value="3">3</option></select></div>
+        <div class="row" style="padding:0"><button type="button" id="sCenter">Center photo</button></div>
+        <div class="note">Drag the photo in the preview to choose what a crop keeps.</div>
+        <label class="pill"><input type="checkbox" id="sMarks"> Apply watermarks</label>
+        <div class="field2"><label for="sPlace">Place on</label><select id="sPlace"><option value="photo">The photo</option><option value="frame">The whole frame</option></select></div>
+        <label class="pill" id="sGridRow"><input type="checkbox" id="sGrid"> Show profile grid crop</label>
+        <div class="note warn" id="sWarn" role="status"></div>
+      </div>
+    </div>
+    <div id="wmPanel">
     <h2>Watermarks</h2>
     <ul class="wmlist" id="wmlist" role="listbox" aria-label="Watermarks"></ul>
     <div class="row" style="padding-top:8px"><button type="button" id="addImage">Add image</button><button type="button" id="addText">Add text</button></div>
@@ -63,20 +89,24 @@
       <div class="field"><label for="tileOn">Tile</label><span class="pill"><input id="tileOn" type="checkbox"><span class="note">repeat across photo</span></span><span></span></div>
       <div class="field"><label for="gap">Tile gap</label><input id="gap" type="range" min="0" max="40"><output id="o-gap"></output></div>
     </div>
+    </div>
   </section>
 </main>
 <div class="errors" id="errors" role="alert"></div>
 <footer>
   <span class="pill"><label for="out">Output folder</label><input type="text" id="out" readonly placeholder="Choose a folder"><button type="button" id="browseOut">Browse</button></span>
-  <span class="pill"><label for="suffix">Suffix</label><input type="text" id="suffix" value="_wm" style="width:60px"></span>
-  <span class="pill"><input type="checkbox" id="meta" checked><label for="meta">Keep EXIF and color profile</label></span>
-  <span class="note">Format and quality match each original. HEIC exports as JPEG.</span>
+  <span class="pill wm-only"><label for="suffix">Suffix</label><input type="text" id="suffix" value="_wm" style="width:60px"></span>
+  <span class="pill wm-only"><input type="checkbox" id="meta" checked><label for="meta">Keep EXIF and color profile</label></span>
+  <span class="note wm-only">Format and quality match each original. HEIC exports as JPEG.</span>
+  <span class="note social-only">Saves sRGB JPEG with location and camera data removed.</span>
   <span class="grow"></span>
   <div class="bar" aria-hidden="true"><i id="prog"></i></div><span class="note" id="ptxt" style="min-width:110px">Ready</span>
   <button type="button" id="cancel" hidden>Cancel</button>
   <button type="button" class="primary" id="export" disabled>Export</button>
 </footer>
 <script src="../core/config.js"></script>
+<script src="../core/socialConfig.js"></script>
+<script src="social.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

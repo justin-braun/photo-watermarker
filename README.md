@@ -13,7 +13,19 @@ Desktop app (Windows, macOS Intel and Apple Silicon, Linux) that batch-watermark
   - JPEG is re-saved at the quality and chroma subsampling estimated from the original's quantization tables (never below 85).
   - PNG stays lossless, WebP keeps lossless/lossy mode, TIFF uses LZW.
   - HEIC photos export as high-quality JPEG (q95, 4:4:4) because the image library cannot write HEIC. HEIC metadata is not carried over.
+- **Social mode** (View > Social, Ctrl+2): format photos for Instagram and Facebook. See below.
+- Before an export overwrites files, the app asks: Replace, Keep both (adds a number) or Cancel. Photos with the same name in one batch are always numbered.
 - Auto-update from GitHub Releases (checks at launch; Help > Check for Updates checks on demand).
+
+## Social mode
+Switch with the Watermark / Social buttons or the View menu, pick a platform and post size, then a style. Portraits and landscapes each keep their own style and settings, so a mixed batch exports in one click (square photos follow portraits). Tick **Just this photo** to give one photo its own style, fill, border and text; it gets a dot in the list, and unticking returns it to the shared settings.
+
+- **Sizes:** Instagram 3:4 (1080x1440), 4:5, square, 1.91:1 and Story 9:16. Facebook 4:5 (1638x2048 or 1080x1350), square, 1.91:1 and Story.
+- **Styles:** full bleed, thin border, wide border, gallery mat with a title, fill white or black, floating color, blurred fill, instant print with a caption, info strip (camera, lens and exposure from the photo), and a seamless panorama split into 2 or 3 carousel slides.
+- **Adjust:** fill color (including one picked from the photo), border width, and which part of a cropped photo is kept (drag it, or use the arrow keys).
+- **Profile grid:** Instagram's grid shows 3:4 tiles; the preview shades what it cuts off.
+- **Watermarks** are optional and go on the photo or on the whole frame. Positions are set in Watermark mode. On a panorama they are applied to each slide.
+- **Export:** sRGB JPEG, quality 92, named `_ig` or `_fb`, with location and camera metadata removed. A photo smaller than the chosen size is enlarged and reported.
 
 ## Develop
 ```bash
@@ -35,7 +47,7 @@ CI tests, builds installers for all three platforms, then publishes the GitHub R
 Unsigned builds work but show OS warnings; add the signing secrets listed in `.github/workflows/release.yml` to remove them.
 
 ## Layout
-`src/core` image engine (no Electron), `src/main` Electron main process, `src/renderer` UI, `mockup/` design mockup.
+`src/core` image engine (no Electron), `src/main` Electron main process, `src/renderer` UI, `mockup/` design mockups.
 
 ## Known limits
 - 16-bit PNG/TIFF are processed as 8-bit.

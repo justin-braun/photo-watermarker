@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('api', {
   preview: (file, watermarks, overrides) => ipcRenderer.invoke('preview', file, watermarks, overrides),
   startExport: (payload) => ipcRenderer.invoke('export:start', payload),
   cancelExport: () => ipcRenderer.invoke('export:cancel'),
+  social: {
+    preview: (file, settings, watermarks, opts) => ipcRenderer.invoke('social:preview', file, settings, watermarks, opts),
+    export: (payload) => ipcRenderer.invoke('social:export', payload),
+  },
   onProgress: (cb) => ipcRenderer.on('export:progress', (_e, p) => cb(p)),
   onMenu: (cb) => ipcRenderer.on('menu:command', (_e, id) => cb(id)),
   listFonts: () => ipcRenderer.invoke('fonts:list'),

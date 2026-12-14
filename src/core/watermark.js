@@ -73,8 +73,8 @@ async function usableFonts(families) {
   return keep;
 }
 
-/** Renders text to a tight transparent RGBA bitmap whose width is `targetW`. */
-async function renderText(w, targetW, color) {
+/** The text drawn tightly at a 200 px font size, to be scaled by the caller. */
+async function drawString(w, color) {
   const size = 200;
   const text = w.text || ' ';
   const width = Math.ceil(text.length * size * 0.95) + size * 2;
@@ -85,7 +85,12 @@ async function renderText(w, targetW, color) {
     ? `<filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="${size * 0.03}"/><feOffset dx="0" dy="${size * 0.04}" result="b"/><feFlood flood-color="${shadowColor}" flood-opacity="0.55"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
     : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${shadow}<text x="${size}" y="${size * 1.9}" font-family="${family}" font-size="${size}" font-weight="${w.bold ? 700 : 400}" font-style="${w.italic ? 'italic' : 'normal'}" fill="${color}"${w.shadow ? ' filter="url(#s)"' : ''} xml:space="preserve">${escapeXml(text)}</text></svg>`;
-  const { data, info } = await drawText(svg);
+  return drawText(svg);
+}
+
+/** Renders text to a tight transparent RGBA bitmap whose width is `targetW`. */
+async function renderText(w, targetW, color) {
+  const { data, info } = await drawString(w, color);
   // resize() returns a new buffer, so callers can change opacity without touching the cached one
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
     .resize({ width: Math.max(1, targetW) }).raw().toBuffer({ resolveWithObject: true });
@@ -242,4 +247,4 @@ async function tileLayers(w, mark, W, H) {
   return layers;
 }
 
-module.exports = { buildLayers, buildMark, placeMark, regionLuminance, applyOpacity, recolorRaw, renderText, usableFonts };
+module.exports = { buildLayers, buildMark, placeMark, regionLuminance, applyOpacity, recolorRaw, renderText, drawString, usableFonts };

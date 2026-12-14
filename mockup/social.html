@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social mode: photo style mock-ups</title>
+<style>
+  :root{color-scheme:light dark}
+  body{font:13px/1.4 system-ui,sans-serif;margin:24px}
+  #g{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:20px;align-items:end}
+  .c{text-align:center}
+  .c svg{display:block;margin:0 auto;max-width:100%;outline:1px solid #8886}
+  .c b{display:block;margin-top:8px}
+  .c span{opacity:.7;font-size:12px}
+</style>
+</head>
+<body>
+<h1>Social mode: photo styles</h1>
+<svg width="0" height="0" style="position:absolute">
+  <defs><filter id="bl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="12"/></filter></defs>
+  <symbol id="p" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><rect width="300" height="400" fill="#7fa8c4"/><circle cx="215" cy="95" r="34" fill="#f4d58d"/><path d="M0 270L80 150L140 235L200 165L300 290V400H0Z" fill="#4a6670"/><path d="M0 310L110 240L190 310L260 270L300 300V400H0Z" fill="#2f4a42"/></symbol>
+  <symbol id="l" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice"><rect width="600" height="400" fill="#e39a6c"/><circle cx="420" cy="180" r="48" fill="#f7dd9c"/><path d="M0 280L120 170L220 260L330 150L470 280L540 220L600 260V400H0Z" fill="#6d4c5e"/><rect y="290" width="600" height="110" fill="#33485c"/></symbol>
+</svg>
+<div id="g"></div>
+<script>
+const im = (s, x, y, w, h) => `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${s === 'p' ? '300 400' : '600 400'}" preserveAspectRatio="xMidYMid slice"><use href="#${s}"/></svg>`;
+const bg = (c, W, H) => `<rect width="${W}" height="${H}" fill="${c}"/>`;
+const tx = (x, y, t, s, c, a = 'middle', f = 'sans-serif') => `<text x="${x}" y="${y}" font-size="${s}" fill="${c}" text-anchor="${a}" font-family="${f}">${t}</text>`;
+const card = (n, title, sub, W, H, body, px = 170) => `<div class="c"><svg viewBox="0 0 ${W} ${H}" width="${px}" height="${px * H / W}">${body}</svg><b>${n}. ${title}</b><span>${sub}</span></div>`;
+const slide = (x, n) => `<g transform="translate(${x} 0)"><svg width="1080" height="1350" viewBox="${n * 1080} 0 1080 1350"><svg width="2160" height="1350" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice"><use href="#l"/></svg></svg></g>`;
+document.getElementById('g').innerHTML = [
+  card(1, 'Full bleed', 'Portrait 3:4, 1080×1440', 1080, 1440, im('p', 0, 0, 1080, 1440)),
+  card(2, 'Thin border', 'Portrait 4:5, 1080×1350', 1080, 1350, bg('#fff', 1080, 1350) + im('p', 34, 34, 1012, 1282)),
+  card(3, 'Wide border', 'Black, white or any color', 1080, 1350, bg('#111', 1080, 1350) + im('p', 110, 110, 860, 1130)),
+  card(4, 'Gallery mat', 'Off-white, heavier bottom', 1080, 1350, bg('#f3efe7', 1080, 1350) + im('p', 110, 100, 860, 1070) + tx(540, 1275, 'SILVER LAKE', 42, '#555', 'middle', 'serif')),
+  card(5, 'Fill, white', 'Landscape kept whole', 1080, 1350, bg('#fff', 1080, 1350) + im('l', 0, 315, 1080, 720)),
+  card(6, 'Fill, black', 'Cinematic letterbox', 1080, 1350, bg('#000', 1080, 1350) + im('l', 0, 315, 1080, 720)),
+  card(7, 'Floating color', 'Color picked from photo', 1080, 1350, bg('#6d4c5e', 1080, 1350) + im('l', 70, 362, 940, 627)),
+  card(8, 'Blurred fill', 'The photo as its own backdrop', 1080, 1350, `<g filter="url(#bl)">${im('l', -60, -60, 1200, 1470)}</g><rect width="1080" height="1350" fill="#000" opacity=".2"/>` + im('l', 0, 315, 1080, 720)),
+  card(9, 'Instant print', 'Caption under the photo', 1080, 1350, bg('#fbf9f4', 1080, 1350) + im('p', 70, 70, 940, 1010) + tx(540, 1240, 'first snow, december', 64, '#333', 'middle', 'cursive')),
+  card(10, 'Info strip', 'Camera details from EXIF', 1080, 1350, bg('#fff', 1080, 1350) + im('p', 40, 40, 1000, 1120) + tx(40, 1232, 'Sony A7 IV', 48, '#111', 'start') + tx(40, 1296, 'Your name', 38, '#777', 'start') + tx(1040, 1232, '35mm  f/2.8  1/500  ISO 200', 40, '#111', 'end')),
+  card(11, 'Story', '9:16, 1080×1920 (a size, works with any style)', 1080, 1920, bg('#1d2830', 1080, 1920) + im('l', 60, 640, 960, 640), 140),
+  card(12, 'Seamless panorama', 'Wide photo split into swipeable slides', 2200, 1350, slide(0, 0) + slide(1120, 1), 340),
+].join('');
+</script>
+</body>
+</html>

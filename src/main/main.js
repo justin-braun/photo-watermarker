@@ -3,6 +3,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, shell, nativeTheme, nativeIma
 const fs = require('fs');
 const path = require('path');
 const core = require('../core/render');
+const social = require('../core/social');
 const pkg = require('../../package.json');
 const { usableFonts } = require('../core/watermark');
 
@@ -39,6 +40,21 @@ function listFonts(sender) {
   return fontList;
 }
 
+/** Asks what to do about files an export would overwrite: 'replace', 'keep' both, or 'cancel'. */
+async function askOverwrite(found) {
+  if (!found.length) return 'replace';
+  const names = found.slice(0, 5).map((f) => path.basename(f));
+  if (found.length > 5) names.push(`and ${found.length - 5} more`);
+  const many = found.length > 1;
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Files already exist',
+    message: many ? `${found.length} files already exist in the output folder` : 'A file already exists in the output folder',
+    detail: `${names.join('\n')}\n\nKeep both saves the new ${many ? 'files with numbers' : 'file with a number'} added to the name.`,
+    buttons: ['Replace', 'Keep both', 'Cancel'], defaultId: 1, cancelId: 2, noLink: true,
+  });
+  return ['replace', 'keep', 'cancel'][r.response];
+}
+
 function setupIpc() {
   ipcMain.handle('fonts:list', (e) => listFonts(e.sender));
   ipcMain.handle('pick:files', async () => {
@@ -64,10 +80,23 @@ function setupIpc() {
   });
   ipcMain.handle('export:start', async (_e, { files, watermarks, outDir, suffix, keepMetadata, overrides }) => {
     cancelFlag = false;
-    return core.exportBatch(files, watermarks, { outDir, suffix, keepMetadata, overrides, concurrency: 2 },
+    const choice = await askOverwrite(core.existingOutputs(files, { outDir, suffix }));
+    if (choice === 'cancel') return { canceled: true };
+    return core.exportBatch(files, watermarks, { outDir, suffix, keepMetadata, overrides, keepBoth: choice === 'keep', concurrency: 2 },
       (p) => win && win.webContents.send('export:progress', p), () => cancelFlag);
   });
   ipcMain.handle('export:cancel', () => { cancelFlag = true; });
+
+  ipcMain.handle('social:preview', async (_e, f, settings, wms, opts) => {
+    try { return await social.renderSocialPreview(f, settings, wms, opts); } catch (err) { return { error: String(err.message || err) }; }
+  });
+  ipcMain.handle('social:export', async (_e, { files, watermarks, ...opts }) => {
+    cancelFlag = false;
+    const choice = await askOverwrite(await social.existingPosts(files, opts));
+    if (choice === 'cancel') return { canceled: true };
+    return social.exportSocialBatch(files, watermarks, { ...opts, keepBoth: choice === 'keep' },
+      (p) => win && win.webContents.send('export:progress', p), () => cancelFlag);
+  });
 
   ipcMain.handle('state:get', () => readJson(userFile('state.json'), {}));
   ipcMain.handle('state:set', (_e, patch) => { const s = { ...readJson(userFile('state.json'), {}), ...patch }; writeJson(userFile('state.json'), s); return s; });
@@ -133,7 +162,7 @@ async function showAbout() {
     detail: [
       `Version ${app.getVersion()}`,
       '',
-      'Batch watermarks photos with image and text watermarks, then saves each one in its original format at matching quality. Your originals are never overwritten.',
+      'Batch watermarks photos with image and text watermarks, saving each one in its original format at matching quality, and formats them for Instagram and Facebook. Your originals are never overwritten.',
       '',
       'Copyright \u00a9 2026 Justin Braun. Released under the MIT License.',
       '',
@@ -187,6 +216,9 @@ function buildMenu() {
     ] },
     { role: 'editMenu' },
     { label: '&View', submenu: [
+      command('modeWatermark', 'Watermark', 'CmdOrCtrl+1'),
+      command('modeSocial', 'Social', 'CmdOrCtrl+2'),
+      line,
       { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom', label: 'Actual Size' },
       line,
       command('theme', 'Toggle Light/Dark Theme'),
