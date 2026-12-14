@@ -30,7 +30,7 @@ npm version patch                      # bumps package.json, commits and tags lo
 git push origin v0.1.1                 # option 1: tag push
 git push origin HEAD:release/v0.1.1    # option 2: branch push, CI creates tag v0.1.1
 ```
-CI tests, builds installers for all three platforms and publishes a GitHub Release. Installed apps check the latest release on launch, download it, and offer "Restart and update". The version in `package.json` must be new, or the tag step fails.
+CI tests, builds installers for all three platforms and publishes a GitHub Release. Installed apps check the latest release on launch, download it, and offer "Restart and update". The version in `package.json` must be new once a release is published; an unpublished draft from a failed run is replaced automatically.
 Unsigned builds work but show OS warnings; add the signing secrets listed in `.github/workflows/release.yml` to remove them.
 
 ## Layout

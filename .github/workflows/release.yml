@@ -35,11 +35,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: t
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v$(node -p "require('./package.json').version")"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists. Bump the version in package.json (npm version patch) and push again." >&2
-            exit 1
+            # A published release is final: never replace it. A draft from a failed run is discarded.
+            PUBLISHED=$(gh release view "$TAG" --json isDraft --jq '.isDraft == false' 2>/dev/null || echo false)
+            if [ "$PUBLISHED" = "true" ]; then
+              echo "Release $TAG is already published. Bump the version in package.json (npm version patch) and push again." >&2
+              exit 1
+            fi
+            echo "Replacing unpublished tag and draft release $TAG from an earlier failed run."
+            gh release delete "$TAG" --yes 2>/dev/null || true
+            git push origin ":refs/tags/$TAG"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -52,6 +61,7 @@ jobs:
     # Run after tests, and after the tag job when it ran (skipped for tag pushes).
     if: ${{ !cancelled() && needs.test.result == 'success' && (needs.tag.result == 'success' || needs.tag.result == 'skipped') && github.event_name == 'push' }}
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}

@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "description": "Batch watermark photos with image and text watermarks at original quality",
   "main": "src/main/main.js",
-  "author": "Photo Watermarker",
+  "author": {
+    "name": "Photo Watermarker",
+    "email": "justin-braun@users.noreply.github.com"
+  },
   "license": "MIT",
   "private": true,
   "scripts": {
