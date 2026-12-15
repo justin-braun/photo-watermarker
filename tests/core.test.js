@@ -61,6 +61,25 @@ test('image watermark lands in the corner with recolor and opacity; dimensions p
   assert.match(r.encoder, /^JPEG q9[0-2]/);
 });
 
+test('auto recolor turns a logo white on dark photos and black on light ones, tiled or not', async () => {
+  const dir = tmp();
+  const logo = await makeLogo(path.join(dir, 'logo.png'), 100, 40, '#ff0000');
+  const wm = newWatermark('image', { file: logo, scale: 20, margin: 5, opacity: 100, recolor: { enabled: true, color: '#00ff00', auto: true } });
+  assert.strictEqual(normalizeWatermark(wm).recolor.auto, true);
+  for (const [shade, expected] of [['#101010', 255], ['#f0f0f0', 0]]) {
+    for (const tiled of [false, true]) {
+      const src = path.join(dir, `${expected}-${tiled}.png`);
+      await sharp({ create: { width: 1000, height: 600, channels: 3, background: shade } }).png().toFile(src);
+      const mark = tiled ? { ...wm, tile: { enabled: true, gap: 10 } } : wm;
+      const r = await exportOne(src, [mark], { outDir: dir, suffix: '_a' });
+      const { data, info } = await sharp(r.output).raw().toBuffer({ resolveWithObject: true });
+      let hits = 0;
+      for (let i = 0; i < data.length; i += info.channels) if (data[i] === expected && data[i + 1] === expected && data[i + 2] === expected) hits++;
+      assert.ok(hits > 1000, `${shade} tiled=${tiled}: ${hits} pixels of ${expected}`);
+    }
+  }
+});
+
 test('export matches source quality, strips nothing important (EXIF + orientation)', async () => {
   const dir = tmp();
   const src = path.join(dir, 'b.jpg');
@@ -97,6 +116,18 @@ test('text watermark renders, auto-contrast picks readable color', async () => {
   for (let i = 0; i < data.length; i += info.channels) if (data[i] > 200) bright++;
   assert.ok(bright > 200, `white text pixels: ${bright}`);
   assert.match(r.encoder, /PNG/);
+});
+
+test('tiled text with auto contrast is white on a dark photo', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'dark.png');
+  await sharp({ create: { width: 900, height: 600, channels: 3, background: '#101010' } }).png().toFile(src);
+  const wm = newWatermark('text', { ...STYLES.tile, text: 'Hello', font: 'sans-serif', autoContrast: true, opacity: 100, shadow: false, bold: true });
+  const r = await exportOne(src, [wm], { outDir: dir, suffix: '_t' });
+  const { data, info } = await sharp(r.output).raw().toBuffer({ resolveWithObject: true });
+  let bright = 0;
+  for (let i = 0; i < data.length; i += info.channels) if (data[i] > 200) bright++;
+  assert.ok(bright > 1000, `white text pixels: ${bright}`);
 });
 
 test('tiling covers the photo and rotation keeps layers in bounds', async () => {

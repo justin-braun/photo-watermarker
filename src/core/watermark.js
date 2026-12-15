@@ -116,7 +116,7 @@ async function buildMark(w, photoW, colorOverride) {
   } else {
     if (!w.file) return null;
     res = await renderImageMark(w, targetW);
-    if (w.recolor.enabled) recolorRaw(res.data, w.recolor.color);
+    if (w.recolor.enabled) recolorRaw(res.data, colorOverride || w.recolor.color);
   }
   applyOpacity(res.data, w.opacity);
   return { data: res.data, width: res.info.width, height: res.info.height };
@@ -190,16 +190,20 @@ async function buildLayers(base, watermarks, out) {
   for (const raw of watermarks) {
     const w = normalizeWatermark(raw);
     if (!w.enabled) continue;
-    let mark = await buildMark(w, W, w.autoContrast && w.type === 'text' ? '#000000' : undefined);
+    // Auto colors start as black and switch to white if the photo under the mark is dark.
+    const auto = w.type === 'text' ? w.autoContrast : w.recolor.enabled && w.recolor.auto;
+    let mark = await buildMark(w, W, auto ? '#000000' : undefined);
     if (!mark) continue;
 
     if (w.tile.enabled) {
+      // tiled marks cover the whole photo, so the whole photo decides their color
+      if (auto && regionLuminance(base, 0, 0, W, H) < 0.5) mark = await buildMark(w, W, '#ffffff');
       layers.push(...(await tileLayers(w, mark, W, H)));
       continue;
     }
     let rotated = await rotateMark(mark, w.rotation);
     let pos = placeMark(w, rotated.width, rotated.height, W, H);
-    if (w.autoContrast && w.type === 'text') {
+    if (auto) {
       const light = regionLuminance(base, pos.left, pos.top, rotated.width, rotated.height) < 0.5;
       if (light) { // dark area: switch from the provisional black to white
         mark = await buildMark(w, W, '#ffffff');
