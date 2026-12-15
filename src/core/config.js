@@ -22,7 +22,7 @@ function newWatermark(type = 'image', overrides = {}) {
     color: '#ffffff', // text color
     shadow: true,
     autoContrast: false, // pick white/black from the photo under the mark
-    recolor: { enabled: false, color: '#ffffff' }, // image watermarks
+    recolor: { enabled: false, color: '#ffffff', auto: false }, // image watermarks; auto: white or black per photo
     custom: null, // {x, y}: mark center as fractions of the photo (0..1); overrides position/margin/offset
     ...JSON.parse(JSON.stringify(STYLES.corner)),
   };
@@ -49,7 +49,7 @@ function normalizeWatermark(w) {
     color: hex(o.color, '#ffffff'),
     shadow: !!o.shadow,
     autoContrast: !!o.autoContrast,
-    recolor: { enabled: !!(o.recolor && o.recolor.enabled), color: hex(o.recolor && o.recolor.color, '#ffffff') },
+    recolor: { enabled: !!(o.recolor && o.recolor.enabled), color: hex(o.recolor && o.recolor.color, '#ffffff'), auto: !!(o.recolor && o.recolor.auto) },
     custom: o.custom && Number.isFinite(+o.custom.x) && Number.isFinite(+o.custom.y)
       ? { x: clamp(o.custom.x, 0, 1), y: clamp(o.custom.y, 0, 1) } : null,
     position: Math.round(clamp(o.position, 0, POSITIONS - 1)),

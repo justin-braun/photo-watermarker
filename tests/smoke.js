@@ -92,6 +92,17 @@ const { tmp, makePhoto, makeLogo } = require('./helpers');
   const cx = (moved.x + moved.width / 2 - wrap2.x) / wrap2.width, cy = (moved.y + moved.height / 2 - wrap2.y) / wrap2.height;
   if (Math.abs(cx - 0.25) > 0.02 || Math.abs(cy - 0.4) > 0.02) throw new Error(`box not at drag target: ${cx.toFixed(3)},${cy.toFixed(3)}`);
   await win.screenshot({ path: process.env.SHOT2 || path.join(dir, 'shot-drag.png') });
+  // recolor swatches: one is selected at a time, and picking one changes the preview
+  const picked = () => win.evaluate(() => [...document.querySelectorAll('#recolor [aria-pressed="true"]')].map((b) => b.dataset.recolor).join());
+  if ((await picked()) !== 'original') throw new Error('logo should start with its own colors: ' + await picked());
+  const plainLogo = await src();
+  await win.click('#recolor [data-recolor="black"]');
+  await changesFrom(plainLogo);
+  if ((await picked()) !== 'black') throw new Error('black swatch not selected: ' + await picked());
+  await win.click('#recolor [data-recolor="auto"]');
+  if ((await picked()) !== 'auto') throw new Error('Auto not selected: ' + await picked());
+  await win.screenshot({ path: process.env.SHOT3 || path.join(dir, 'shot-recolor.png') });
+  await win.click('#recolor [data-recolor="original"]');
   await win.click('#addText');
   await win.fill('#ttext', 'Sample Studio');
   // the font list is read from the system, and picking another font changes the preview

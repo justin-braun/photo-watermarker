@@ -1,6 +1,7 @@
 'use strict';
 (function () {
   const { STYLES, newWatermark, normalizeWatermark, adviceFor } = window.WMConfig;
+  const { FILLS } = window.SocialConfig; // recolor offers the same swatches as the Social fill
   const $ = (id) => document.getElementById(id);
   const baseName = (p) => p.split(/[\\/]/).pop();
 
@@ -244,6 +245,14 @@
     window.__fontsReady = true; // test hook
   }
 
+  function showRecolor({ enabled, color, auto }) {
+    const picked = !enabled ? 'original' : auto ? 'auto' : Object.keys(FILLS).find((n) => FILLS[n] === color.toLowerCase());
+    for (const b of $('recolor').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.recolor === picked);
+    $('recolorColor').value = color;
+    $('recolorColor').classList.toggle('on', !picked);
+  }
+  function setRecolor(patch) { Object.assign(sel().recolor, patch); showRecolor(sel().recolor); changed(); }
+
   function loadControls() {
     const w = sel();
     if (!w) return;
@@ -256,7 +265,7 @@
     $('wfile').textContent = w.file ? baseName(w.file) : 'No image chosen';
     $('ttext').value = w.text; showFont(w.font); $('tcolor').value = w.color;
     $('tbold').checked = w.bold; $('titalic').checked = w.italic; $('tshadow').checked = w.shadow; $('tauto').checked = w.autoContrast;
-    $('recolorOn').checked = w.recolor.enabled; $('recolor').value = w.recolor.color; $('tileOn').checked = w.tile.enabled;
+    showRecolor(w.recolor); $('tileOn').checked = w.tile.enabled;
     $('style').value = '';
     renderGrid(); renderCustomControls(); showTips();
   }
@@ -382,8 +391,15 @@
     for (const k of Object.keys(RANGES)) $(k).addEventListener('input', function () { sel()[k] = +this.value; $('o-' + k).textContent = this.value + RANGES[k]; changed(); });
     $('gap').addEventListener('input', function () { sel().tile.gap = +this.value; $('o-gap').textContent = this.value + '%'; changed(); });
     $('tileOn').onchange = function () { sel().tile.enabled = this.checked; renderCustomControls(); changed(); };
-    $('recolorOn').onchange = function () { sel().recolor.enabled = this.checked; changed(); };
-    $('recolor').oninput = function () { sel().recolor.color = this.value; sel().recolor.enabled = true; $('recolorOn').checked = true; changed(); };
+    for (const [name, color] of Object.entries(FILLS)) $('recolor').querySelector(`[data-recolor="${name}"]`).style.background = color;
+    $('recolor').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const pick = b.dataset.recolor;
+      if (pick === 'original') setRecolor({ enabled: false, auto: false });
+      else if (pick === 'auto') setRecolor({ enabled: true, auto: true });
+      else setRecolor({ enabled: true, auto: false, color: FILLS[pick] });
+    });
+    $('recolorColor').oninput = function () { setRecolor({ enabled: true, auto: false, color: this.value }); };
     [['ttext', 'text', 'value'], ['tfont', 'font', 'value'], ['tcolor', 'color', 'value'], ['tbold', 'bold', 'checked'], ['titalic', 'italic', 'checked'], ['tshadow', 'shadow', 'checked'], ['tauto', 'autoContrast', 'checked']]
       .forEach(([id, key, prop]) => $(id).addEventListener('input', function () { sel()[key] = this[prop]; changed(); }));
     $('style').onchange = function () {
