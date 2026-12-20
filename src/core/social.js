@@ -5,7 +5,7 @@ const path = require('path');
 const sharp = require('sharp');
 const { buildLayers, drawString } = require('./watermark');
 const { resolveForFile } = require('./config');
-const { PLATFORMS, FILLS, STYLES, normalizeSocial, canvasFor, groupFor, settingsFor, computeLayout } = require('./socialConfig');
+const { PLATFORMS, FILLS, STYLES, normalizeSocial, canvasFor, groupFor, settingsFor, computeLayout, gridCrop } = require('./socialConfig');
 const { loadBase, previewBase, outputPath, claimPath, exportBatch } = require('./render');
 
 const PREVIEW_MAX = 1100; // longest side of one slide in the preview
@@ -128,13 +128,27 @@ async function watermarked(img, watermarks) {
   return layers.length ? toRaw(fromRaw(img).composite(layers).ensureAlpha()) : img;
 }
 
+/** Watermarks only inside the box `inset` leaves, so Instagram's grid crop never cuts a mark off. */
+async function watermarkedWithin(img, marks, inset) {
+  const [l, t, r, b] = [inset.l, inset.t, inset.r, inset.b].map((n) => Math.max(0, n));
+  if (!(l > 0 || t > 0 || r > 0 || b > 0) || img.width - l - r < 10 || img.height - t - b < 10) return watermarked(img, marks);
+  const inner = await toRaw(fromRaw(img).extract({ left: l, top: t, width: img.width - l - r, height: img.height - t - b }));
+  return toRaw(fromRaw(img).composite([layer(await watermarked(inner, marks), l, t)]).ensureAlpha());
+}
+
 /** The whole post (all slides side by side) as raw RGBA, plus the layout used. */
 async function compose(base, file, settings, group, watermarks, { overrides, focus, k }) {
   const layout = computeLayout(base.source, canvasFor(settings), group, focus, k);
   const marks = settings.watermarks ? resolveForFile(watermarks, overrides, file) : [];
   const onSlides = settings.wmPlace === 'frame' || layout.slides > 1; // else on the photo itself
+  const canvas = canvasFor(settings);
+  const cut3 = settings.gridGuide && settings.platform === 'instagram' && canvas.id !== 'story' ? gridCrop(canvas) : { x: 0, y: 0 };
+  const px = Math.round(cut3.x * layout.slideWidth), py = Math.round(cut3.y * layout.height);
   let photo = await toRaw(cut(base, layout.crop, layout.photo.width, layout.photo.height).ensureAlpha());
-  if (marks.length && !onSlides) photo = await watermarked(photo, marks);
+  if (marks.length && !onSlides) {
+    const p = layout.photo;
+    photo = await watermarkedWithin(photo, marks, { l: px - p.left, r: px - (layout.slideWidth - p.left - p.width), t: py - p.top, b: py - (layout.height - p.top - p.height) });
+  }
   const bg = await background(base, group, layout.width, layout.height);
   let image = await toRaw(fromRaw(bg.image).composite([
     layer(photo, layout.photo.left, layout.photo.top),
@@ -145,7 +159,7 @@ async function compose(base, file, settings, group, watermarks, { overrides, foc
     const parts = [];
     for (let i = 0; i < layout.slides; i++) {
       const slide = await toRaw(fromRaw(image).extract({ left: i * layout.slideWidth, top: 0, width: layout.slideWidth, height: layout.height }));
-      parts.push(layer(await watermarked(slide, marks), i * layout.slideWidth, 0));
+      parts.push(layer(await watermarkedWithin(slide, marks, { l: px, r: px, t: py, b: py }), i * layout.slideWidth, 0));
     }
     image = await toRaw(fromRaw(image).composite(parts).ensureAlpha());
   }
@@ -236,7 +250,7 @@ async function exportSocialOne(file, watermarks, opts) {
       .extract({ left: i * layout.slideWidth, top: 0, width: layout.slideWidth, height: layout.height })
       .removeAlpha()
       .withIccProfile('srgb')
-      .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+      .jpeg({ quality: 97, chromaSubsampling: '4:4:4' })
       .toFile(out);
     outputs.push(out);
   }

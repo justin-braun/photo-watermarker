@@ -18,14 +18,14 @@ Desktop app (Windows, macOS Intel and Apple Silicon, Linux) that batch-watermark
 - Auto-update from GitHub Releases (checks at launch; Help > Check for Updates checks on demand).
 
 ## Social mode
-Switch with the Watermark / Social buttons or the View menu, pick a platform and post size, then a style. Portraits and landscapes each keep their own style and settings, so a mixed batch exports in one click (square photos follow portraits). Tick **Just this photo** to give one photo its own style, fill, border and text; it gets a dot in the list, and unticking returns it to the shared settings.
+Switch with the Watermark / Social buttons or the View menu, pick a platform and post size (Instagram starts at 4:5), then one of four Fill choices: Photo color, Blurred, White or Black. Every photo is fitted whole onto the same canvas, so nothing is cropped and a post can mix portraits and landscapes. The older styles are under **Advanced styles**. Portraits and landscapes each keep their own style and settings, so a mixed batch exports in one click (square photos follow portraits). Tick **Just this photo** to give one photo its own style, fill, border and text; it gets a dot in the list, and unticking returns it to the shared settings.
 
-- **Sizes:** Instagram 3:4 (1080x1440), 4:5, square, 1.91:1 and Story 9:16. Facebook 4:5 (1638x2048 or 1080x1350), square, 1.91:1 and Story.
+- **Sizes:** Instagram 4:5 (1080x1350), 3:4 (1080x1440), square, 1.91:1 and Story 9:16. Facebook 4:5 (1638x2048 or 1080x1350), square, 1.91:1 and Story.
 - **Styles:** full bleed, thin border, wide border, gallery mat with a title, fill white or black, floating color, blurred fill, instant print with a caption, info strip (camera, lens and exposure from the photo), and a seamless panorama split into 2 or 3 carousel slides.
 - **Adjust:** fill color (including one picked from the photo), border width, and which part of a cropped photo is kept (drag it, or use the arrow keys).
 - **Profile grid:** Instagram's grid shows 3:4 tiles; the preview shades what it cuts off.
 - **Watermarks** are optional and go on the photo or on the whole frame. Positions are set in Watermark mode. On a panorama they are applied to each slide.
-- **Export:** sRGB JPEG, quality 92, named `_ig` or `_fb`, with location and camera metadata removed. A photo smaller than the chosen size is enlarged and reported.
+- **Export:** sRGB JPEG, quality 97, named `_ig` or `_fb`, with location and camera metadata removed. A photo smaller than the chosen size is enlarged and reported.
 
 ## Develop
 ```bash

@@ -118,7 +118,7 @@ test('every style exports for both orientations, and captions are drawn', async 
   // the caption changes the band under the photo
   const band = async (caption) => {
     const g = { ...styleDefaults('print', 'landscape'), caption };
-    const r = await exportSocialOne(src, [], { social: { landscape: g }, outDir: path.join(dir, `cap${caption.length}`) });
+    const r = await exportSocialOne(src, [], { social: { size: { instagram: '3x4' }, landscape: g }, outDir: path.join(dir, `cap${caption.length}`) });
     return sharp(r.output).extract({ left: 0, top: 1200, width: 1080, height: 200 }).raw().toBuffer();
   };
   assert.ok(!(await band('')).equals(await band('first snow')));
@@ -171,7 +171,7 @@ test('preview matches the export shape and reports a small photo', async () => {
   const p = await renderSocialPreview(src, {}, []);
   assert.ok(p.dataUrl.startsWith('data:image/jpeg;base64,'));
   assert.strictEqual(p.group, 'portrait');
-  assert.ok(Math.abs(p.width / p.height - 1080 / 1440) < 0.005);
+  assert.ok(Math.abs(p.width / p.height - 1080 / 1350) < 0.005);
   assert.strictEqual(p.layout.width, 1080);
   assert.match(p.warnings[0], /enlarged/);
 });

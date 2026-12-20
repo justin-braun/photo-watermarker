@@ -27,7 +27,7 @@
   </aside>
   <div class="stage">
     <div class="stagebox" id="stagebox">
-      <div class="empty" id="empty">Drop photos or a folder here, or use Add files. Then add a watermark on the right.</div>
+      <div class="empty" id="empty">Drop photos or a folder here, or use Add files. Then pick a mode at the top: Watermark, or Social to format for Instagram.</div>
       <div class="pwrap" id="pwrap" hidden><img id="preview" alt="Preview with watermarks" draggable="false"><div class="boxes" id="boxes"></div><div class="soverlay" id="soverlay"></div></div>
       <span class="busy" id="busy" hidden>Rendering</span>
     </div>
@@ -39,6 +39,10 @@
       <div class="ctl">
         <div class="field2"><label for="sPlatform">Platform</label><select id="sPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></div>
         <div class="field2"><label for="sSize">Post size</label><select id="sSize"></select></div>
+        <div class="field2"><span class="note">Fill</span><div class="seg looks" role="group" aria-label="Fill around each photo" id="sLook"><button type="button" data-look="photo" title="A color picked from each photo">Photo color</button><button type="button" data-look="blur" title="A soft blurred copy of the photo">Blurred</button><button type="button" data-look="white">White</button><button type="button" data-look="black">Black</button></div></div>
+        <div class="note">Every photo is fitted whole onto the same canvas, so nothing is cropped and a post can mix portraits and landscapes.</div>
+        <details id="sAdv"><summary>Advanced styles</summary>
+        <div class="advbody">
         <div class="field2"><span class="note">Photo type</span><div class="seg" role="group" aria-label="Photo type"><button type="button" id="sPortrait" aria-pressed="true">Portraits</button><button type="button" id="sLandscape" aria-pressed="false">Landscapes</button></div></div>
         <label class="pill" title="Ticked: the settings below change only the selected photo. Untick to go back to the shared settings."><input type="checkbox" id="sOwn"> Just this photo</label>
         <div class="field2"><label for="sStyle">Style</label><select id="sStyle"></select></div>
@@ -52,6 +56,8 @@
         <div class="field2" id="sSlidesRow"><label for="sSlides">Slides</label><select id="sSlides"><option value="2">2</option><option value="3">3</option></select></div>
         <div class="row" style="padding:0"><button type="button" id="sCenter">Center photo</button></div>
         <div class="note">Drag the photo in the preview to choose what a crop keeps.</div>
+        </div>
+        </details>
         <label class="pill"><input type="checkbox" id="sMarks"> Apply watermarks</label>
         <div class="field2"><label for="sPlace">Place on</label><select id="sPlace"><option value="photo">The photo</option><option value="frame">The whole frame</option></select></div>
         <label class="pill" id="sGridRow"><input type="checkbox" id="sGrid"> Show profile grid crop</label>

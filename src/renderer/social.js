@@ -4,6 +4,9 @@ window.createSocial = function createSocial(app) {
   const { PLATFORMS, FILLS, STYLES, styleDefaults, normalizeSocial, canvasFor, groupFor, computeLayout, gridCrop } = window.SocialConfig;
   const { state, $ } = app;
 
+  // The simple Fill choices: each fits the whole photo onto the canvas, for portraits and landscapes alike.
+  const LOOKS = { photo: { style: 'float', fill: 'photo' }, blur: { style: 'blur', fill: 'blur' }, white: { style: 'white', fill: 'white' }, black: { style: 'black', fill: 'black' } };
+
   let group = 'portrait'; // which settings the panel is editing
   let shown = null; // last preview result, with the layout the drag handle needs
 
@@ -29,6 +32,10 @@ window.createSocial = function createSocial(app) {
     $('sPortrait').setAttribute('aria-pressed', group === 'portrait');
     $('sLandscape').setAttribute('aria-pressed', group === 'landscape');
     $('sStyle').value = g.style;
+    for (const b of $('sLook').querySelectorAll('button')) {
+      const l = LOOKS[b.dataset.look];
+      b.setAttribute('aria-pressed', ['portrait', 'landscape'].every((k) => s[k].style === l.style && s[k].fill === l.fill));
+    }
     $('sOwn').checked = !!own();
     $('sOwn').disabled = !onPhoto();
 
@@ -147,6 +154,13 @@ window.createSocial = function createSocial(app) {
       app.renderImages();
       changed();
     };
+    $('sLook').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const l = LOOKS[b.dataset.look];
+      for (const k of ['portrait', 'landscape']) Object.assign(settings()[k], styleDefaults(l.style, k), { border: 0, fill: l.fill, crop: false });
+      changed();
+    });
     $('sPortrait').onclick = () => pickGroup('portrait');
     $('sLandscape').onclick = () => pickGroup('landscape');
     $('sStyle').onchange = function () { set(styleDefaults(this.value, group)); };

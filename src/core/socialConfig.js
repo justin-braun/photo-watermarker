@@ -5,8 +5,8 @@
     instagram: {
       label: 'Instagram', suffix: '_ig',
       sizes: [
-        { id: '3x4', label: 'Portrait 3:4', w: 1080, h: 1440 },
         { id: '4x5', label: 'Portrait 4:5', w: 1080, h: 1350 },
+        { id: '3x4', label: 'Portrait 3:4', w: 1080, h: 1440 },
         { id: '1x1', label: 'Square', w: 1080, h: 1080 },
         { id: 'wide', label: 'Landscape 1.91:1', w: 1080, h: 566 },
         { id: 'story', label: 'Story 9:16', w: 1080, h: 1920 },
